@@ -3,13 +3,14 @@ from pathlib import Path
 temp=tempfile.TemporaryDirectory()
 m.root=Path(temp.name)
 m.owner=42
+m.endpoint='https://example.invalid/v1'
 m.model='mock'
 m.models=['mock','other']
 m.enabled=True
 m.init()
 out=[]
 m.send=lambda u,s:out.append((u,s))
-m.ask=lambda turns,selected:' '.join(t['content'] for t in turns[1:])
+m.ask=lambda turns,selected,provider:' '.join(t['content'] for t in turns[1:])
 def visit(i,u,s,typ='private'):
  return m.route(dict(update_id=i,message={'from':{'id':u,'first_name':'test'},'chat':{'id':u,'type':typ},'text':s}))
 def run():m.process(*m.jobs.get_nowait())
@@ -32,10 +33,20 @@ m.model='mock'
 m.origin='http://127.0.0.1:9135'
 sock=str(m.root/'admin.sock')
 s=socketserver.ThreadingUnixStreamServer(sock,m.Admin)
+s.prefix='/admin/test/'
+s.private=True
+s.origin=m.origin
+m.login=m.Login(m.root)
+cred=dict(username='tester',password='test-only-long-pass')
+assert not m.login.authorized('')
+status,sid=m.login.login(cred,True)
+assert status==200 and m.login.login(cred,True)[0]==409
+assert m.login.login({**cred,'password':'wrong-password'})[0]==401
+assert m.login.authorized('mai_session='+sid)
 threading.Thread(target=s.serve_forever,daemon=True).start()
 def check(uid,b,nonce):
     payload=json.dumps({'id':uid,'blocked':b})
-    head=f'POST /block HTTP/1.0\r\nHost: 127.0.0.1:9135\r\nOrigin: {m.origin}\r\nX-Mai: {nonce}\r\nContent-Length: {len(payload)}\r\n\r\n'
+    head=f'POST /admin/test/block HTTP/1.0\r\nHost: 127.0.0.1:9135\r\nOrigin: {m.origin}\r\nCookie: mai_session={sid}\r\nContent-Type: application/json\r\nX-Mai: {nonce}\r\nContent-Length: {len(payload)}\r\n\r\n'
     with socket.socket(socket.AF_UNIX) as c:
         c.connect(sock);c.sendall((head+payload).encode());result=c.makefile().read()
         return int(result.split()[1])
@@ -54,16 +65,83 @@ visit(13,45,'limit');run();assert out[-1]==(45,'全站 4')
 cfg.update(total=100,daily=1);m.save_settings(cfg)
 visit(14,43,'limit');run();assert out[-1]==(43,'个人 1')
 chosen=[]
-m.ask=lambda turns,selected:chosen.append(selected) or 'answer'
+m.ask=lambda turns,selected,provider:chosen.append(selected) or 'answer'
 cfg.update(daily=30);m.save_settings(cfg)
 visit(15,44,'old');run()
 visit(16,45,'new');run()
 visit(17,44,'/new');run()
 visit(18,44,'new');run()
-assert chosen==['mock','other','other'],chosen
+assert chosen==['other','other','other'],chosen
 for k,v in [('daily',-1),('total',0.5),('model','unknown'),('personal','')]:
     try:m.save_settings({**cfg,k:v})
     except ValueError:pass
     else:raise AssertionError(k)
 with m.db() as c:assert m.settings(c)==cfg
 print('limits and model selection PASS')
+
+assert m.memory
+assert not m.save_settings({**cfg,'total':101})
+assert m.memory
+visit(19,44,'stale')
+assert m.save_settings({**cfg,'model':'mock'})
+assert not m.memory
+n=len(out);run();assert len(out)==n
+m.ask=lambda turns,selected,provider: selected+str(len(turns))
+visit(20,44,'fresh');run();assert out[-1]==(44,'mock2')
+from unittest.mock import Mock,patch
+for url in ['http://example.org/v1','https://127.0.0.1/v1','https://169.254.169.254/']:
+    try:m.public_url(url)
+    except ValueError:pass
+    else:raise AssertionError()
+with patch.object(m,'public_url',side_effect=lambda u:u),patch.object(m.requests,'get',return_value=Mock(status_code=200,json=lambda:{'data':[{'id':'test-model'}]})):
+    p=m.add_provider(dict(url='https://example.invalid/v1',secret='mock-secret',name='test'))
+    with m.db() as c:assert 'mock-secret' not in json.dumps(m.catalog(c))
+    assert m.save_settings({**cfg,'provider':p['id'],'model':'test-model'})
+    assert not m.memory
+    visit(21,44,'new provider');run();assert out[-1]==(44,'test-model2')
+with m.db() as c:
+    assert c.execute('SELECT sum(questions) FROM usage_days').fetchone()[0]>0
+print('provider isolation, session reset and usage PASS')
+
+m.login.logout('mai_session='+sid)
+assert not m.login.authorized('mai_session='+sid)
+assert not m.fresh((1,m.time.time()-65),dict(auto_reset=True,idle=1))
+assert m.fresh((1,0),dict(auto_reset=False,idle=1))
+print('auth and idle PASS')
+import http.client,threading
+from http.server import ThreadingHTTPServer
+m.root=Path(temp.name)/'clean'
+m.root.mkdir()
+m.memory.clear()
+m.init()
+m.login=m.Login(m.root)
+m.bootstrap=m.root/'setup-code'
+m.bootstrap.write_text('test-one-use')
+web=ThreadingHTTPServer(('127.0.0.1',0),m.Admin)
+web.private=False
+web.prefix='/admin/demo/'
+threading.Thread(target=web.serve_forever,daemon=True).start()
+cookie=''
+def req(path,body=None,csrf='',host='example.invalid'):
+    conn=http.client.HTTPConnection(*web.server_address)
+    conn.request('GET' if body is None else 'POST',web.prefix+path,None if body is None else json.dumps(body),{'Host':host,'Origin':'https://'+host,'Cookie':cookie,'X-Mai':csrf,'Content-Type':'application/json'})
+    r=conn.getresponse()
+    result=r.read()
+    return r.status,r.getheader('Set-Cookie',''),json.loads(result)
+assert req('users')[0]==401
+assert req('setup',cred)[0]==403
+status,cookie_header,_=req('setup',{**cred,'code':'test-one-use'})
+assert status==200 and 'Secure' in cookie_header and not m.bootstrap.exists()
+cookie=cookie_header.split(';')[0]
+d=req('users')[2]
+assert d['owner']==42
+with m.db() as c:cfg=m.settings(c)
+assert req('settings',{**cfg,'idle':45},d['nonce'])[0]==200
+assert req('users')[2]['idle']==45
+with patch.object(m,'public_url',side_effect=lambda u:u),patch.object(m.requests,'get',return_value=Mock(status_code=200,json=lambda:{'data':[{'id':'model-x'}]})):
+    assert req('provider',dict(name='Demo',url='https://example.invalid/v1',secret='mock-key'),d['nonce'])[0]==200
+    assert 'mock-key' not in json.dumps(req('users'))
+assert req('logout',{})[0]==200 and req('users')[0]==401
+assert req('login',cred)[0]==200
+web.shutdown()
+print('HTTP onboarding, login, provider, settings and logout PASS')

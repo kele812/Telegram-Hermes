@@ -1,67 +1,196 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>麦麦 · 用户管理</title>
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram 问答管理台</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#142e36;font:15px/1.5 system-ui,sans-serif}main,header div{width:min(1100px,93%);margin:auto}header{background:#103a3d;color:white}header div,.bar,.row{display:flex;align-items:center;gap:14px}header div{height:68px;font-size:19px}header span{margin-left:auto;font-size:13px;color:#b9e8d6}svg{width:34px}main{padding:32px 0}h1{font-size:27px;margin:0}small,p{color:#647680}p{margin:6px 0 22px}.bar{justify-content:space-between;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:30px}.stats div,section{background:white;border:1px solid #dee6e7;border-radius:14px}.stats div{padding:18px;color:#597078}.stats b{display:block;font-size:28px;color:#103a3d}button,input,select{font:inherit;border:1px solid #cedadb;background:white;border-radius:9px;padding:9px 14px;color:inherit}button{cursor:pointer}button:hover{background:#eef6f5}input{min-width:0;flex:1}.row{margin-bottom:16px}section{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:16px;border-bottom:1px solid #e6edee}th{color:#537078;font-size:13px;background:#fafcfc}small{display:block}.danger{color:#b13c39}.ok{color:#097761}td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:170px}#msg{color:#b13c39}td button{padding:5px 14px}footer{color:#657880;margin-top:14px;font-size:13px}@media(max-width:600px){.stats div{padding:9px;font-size:13px}.stats{gap:7px}td,th{padding:12px}td:nth-child(2),td:nth-child(3),td:nth-child(4),th:nth-child(2),th:nth-child(3),th:nth-child(4){display:none}td:first-child{min-width:115px}}
-
-details{margin:0 0 20px;background:white;border:1px solid #d6e4e1;border-radius:14px;padding:16px 20px}
-summary{font-weight:650;cursor:pointer;color:#125853}
-form{border-top:1px solid #edf2f2;margin-top:14px;padding-top:16px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
-label{display:block;font-weight:550}form input,form select,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-weight:400}
-textarea{padding:10px;border:1px solid #cedadb;border-radius:9px;resize:vertical;color:inherit}
-form small{margin:7px 0 16px}#save{background:#116659;color:white;border:0;padding:10px 22px}#save:disabled{opacity:0.5}
-#result{font-size:14px}summary::marker{color:#137a68}
+*{box-sizing:border-box}body{margin:0;background:#f5f7fc;color:#19243b;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--blue:#465af2;--line:#e5e9f2;--gray:#707c94}button,select,input,textarea{font:inherit;color:inherit;border:1px solid #dce2ed;border-radius:9px;background:white;padding:10px 14px;max-width:100%;min-width:0}textarea{resize:vertical}button,select{cursor:pointer}button:hover{background:#f2f4ff}button:disabled{opacity:.5;cursor:default}button.primary{background:var(--blue);border-color:transparent;color:white;font-weight:600}button.primary:hover{background:#344add}input:focus,textarea:focus,select:focus{outline:3px solid #e0e6ff;border-color:var(--blue)}
+[hidden]{display:none!important}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.5px}h2{font-size:17px}h3{font-size:15px}small,p,footer{color:var(--gray);font-size:13px}p{margin:6px 0 18px}small{display:block}a{color:var(--blue)}.flex,.bar,.brand,nav button,header,.profile{display:flex;align-items:center;gap:12px}.bar,header{justify-content:space-between}.bar{flex-wrap:wrap}.brand{font-weight:700;font-size:18px;letter-spacing:.4px}.logo{display:grid;place-items:center;background:linear-gradient(135deg,#7199ff,#4054f0);width:37px;height:37px;border-radius:12px;color:white;flex-shrink:0}.logo svg{width:24px;height:24px}
+aside{position:fixed;inset:0 auto 0 0;background:#141d35;width:218px;padding:25px 14px;color:white;display:flex;flex-direction:column;z-index:1}aside .brand{margin:0 8px 44px}nav button{background:none;border:none;width:100%;color:#b6bfd6;font-size:15px;padding:12px 16px;margin:4px 0}nav button:hover{background:#233151}nav button.active{background:#465af2;color:white}nav small{color:#8996b1;padding-left:16px;font-size:12px;letter-spacing:1px;margin:20px 0 10px}nav svg,button svg,.metric svg{width:19px;height:19px;vertical-align:middle}.profile{margin-top:auto;border-top:1px solid #2b3854;padding:22px 8px 4px;font-weight:550}.profile small{color:#9caac6;font-size:11px}.avatar{border-radius:50%;background:#344269;color:#d6dffd;padding:9px 12px}
+main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-bottom:1px solid var(--line)}header button,.link{border:none;color:#596788;padding:6px 9px;background:none}.link{color:var(--blue)}#status{font-size:13px;color:#12835f;background:#e7f8f1;border-radius:22px;padding:5px 12px}
+.wrap{width:92%;max-width:1460px;margin:26px auto}.wrap>.bar{margin-bottom:20px}.card,.metric{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 3px 8px #28397903;padding:22px;min-width:0;margin-bottom:18px}.stats,.grid,.duo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.metric{padding:18px 20px}.metric .bar{color:#63718b}.metric i{border-radius:11px;background:var(--tint);color:var(--icon);width:36px;height:36px;display:grid;place-items:center}.metric b{font-size:31px;font-variant-numeric:tabular-nums;display:block;margin:3px 0}.metric small{font-size:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.duo{grid-template-columns:minmax(0,1.8fr) minmax(265px,1fr)}.ring{margin:16px auto;display:grid;place-content:center;border-radius:50%;width:128px;height:128px;background:conic-gradient(var(--blue) var(--used,0%),#edf0fa 0)}.ring div{width:105px;height:105px;background:white;border-radius:50%;display:grid;place-content:center;text-align:center}.ring b{font-size:24px}.meta{padding:7px 0;color:#68758f}.meta b{color:#263452;font-weight:600;overflow-wrap:anywhere}
+#chart{height:190px;display:flex;align-items:end;gap:5px;background:repeating-linear-gradient(to top,#edf1f7 0 1px,transparent 1px 25%);margin:25px 0 0}.col{flex:1;text-align:center;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}.col div{border-radius:5px 5px 0 0;background:linear-gradient(#6679ff,#4056ef);width:65%;max-width:34px;min-height:3px}.col small{font-size:11px;position:absolute;bottom:-26px;white-space:nowrap}.col span{font-size:12px;color:#5264ca}.col.missing div{background:#e3e8f1}.col.missing span{color:#b7c0d3}.legend{font-size:12px;color:var(--gray);margin-top:42px}.legend b{color:var(--blue)}#period{padding:5px 10px;font-size:13px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}th,td{padding:14px 12px;border-bottom:1px solid #edf0f6}th{color:var(--gray);font-weight:500;background:#f8f9fd;font-size:13px}td{font-size:13px}td:first-child{max-width:260px;overflow:hidden;text-overflow:ellipsis;font-weight:600}td small{font-weight:400}td button{padding:4px 12px}.ok{color:#087954}.danger,#msg,#authMsg{color:#c6374c}.row{display:flex;gap:12px;margin-bottom:18px}#q{flex:1}form label{display:block;font-weight:550;margin:14px 0 7px}form input:not([type=checkbox]),form textarea,form select{width:100%;display:block;font-weight:400;margin-top:7px}input[type=checkbox]{accent-color:var(--blue);vertical-align:middle;width:17px;height:17px}.actions{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--line)}.provider{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}.tag{color:#4255c1;background:#edf0ff;border-radius:6px;padding:4px 9px;font-size:12px;display:inline-block;margin:5px 5px 0 0}
+#gate{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 0,#dfe9ff,transparent 60%),radial-gradient(ellipse at 100% 90%,#dfe0ff,transparent 60%),#f5f7ff;padding:20px}
+#gate form{width:min(440px,100%);padding:36px;box-shadow:0 16px 80px #293a8020}#gate .brand{margin-bottom:32px}#gate button{width:100%;margin-top:18px}#gate input{padding:12px}footer{font-size:12px;padding-bottom:20px}#msg:empty{display:none}
+@media(max-width:1100px){.stats{grid-template-columns:1fr 1fr;row-gap:0}.duo{grid-template-columns:1fr}.grid{gap:10px}.metric{margin-bottom:12px}}
+@media(max-width:760px){aside{position:static;width:100%;padding:14px 3% 8px}aside .brand{margin:0 8px 10px}nav{display:flex;gap:4px}nav small,.profile,nav svg,#crumb{display:none}nav button{font-size:13px;white-space:nowrap;padding:9px 3px;justify-content:center}main{margin:0}header{height:54px}.grid{grid-template-columns:1fr}.card,.metric{padding:15px}.stats{column-gap:10px}.metric b{font-size:25px}.metric .bar{font-size:13px}.metric i{width:24px;height:24px}.metric svg{width:16px}.wrap{margin:18px auto}h1{font-size:22px}#gate form{padding:24px}#rows td:nth-child(2),#rows td:nth-child(3),#people th:nth-child(2),#people th:nth-child(3){display:none}td:first-child{max-width:160px}.col small{font-size:10px}}
 </style>
-<header><div><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#ade6c2"/><path d="M10 26V14l10 10 10-10v12" stroke="#103a3d" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>麦麦</b> <span id="status">正在连接</span></div></header>
-<main><div class="bar"><h1>用户管理</h1><button id="reload">刷新</button></div><p id="hint"></p>
-<div class="stats"><div>全部用户<b id="count">—</b></div><div>今日访客提问<b id="usage">—</b></div><div>已封禁<b id="banned">—</b></div></div>
-<details open><summary>访客设置 · 每日限额与默认模型</summary>
+<body>
+<div id="gate"><form id="account" class="card">
+<div class="brand"><span class="logo" data-icon="plane"></span>问答管理台</div>
+<h1 id="loginTitle">连接管理服务</h1><p id="intro">正在确认登录状态…</p>
+<label>管理员账号<input id="username" autocomplete="username" maxlength="64" required></label>
+<label>密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>
+<label id="again" hidden>确认密码<input id="confirmPass" type="password" autocomplete="new-password"></label>
+<div id="authMsg" role="alert"></div><button id="signin" class="primary" disabled>登录</button></form></div>
+<div id="app" hidden><aside><div class="brand"><span class="logo" data-icon="plane"></span>问答管理台</div>
+<nav><small>概览</small><button data-page="dash"><i data-icon="home"></i>仪表盘</button>
+<button data-page="people"><i data-icon="people"></i>用户管理</button>
+<small>机器人</small><button data-page="apis"><i data-icon="api"></i>API 接口</button>
+<button data-page="prefs"><i data-icon="tune"></i>问答设置</button></nav>
+<div class="profile"><span class="avatar">管</span><div>管理员<small>Telegram · Bot</small></div></aside>
+<main><header><span id="crumb">控制台</span><div class="flex"><span id="status">连接中</span><button id="reload" title="刷新数据" aria-label="刷新数据" data-icon="refresh"></button><button id="logout">退出登录</button></div></header>
+<div class="wrap"><div class="bar"><h1 id="title">仪表盘</h1><small id="clock"></small></div><p id="msg" role="alert"></p>
+<section id="dash">
+<div class="stats">
+<div class="metric" style="--tint:#edf0ff;--icon:#5060e8"><div class="bar">访客总数<i data-icon="people"></i></div><b id="count">—</b><small id="newCount"></small></div>
+<div class="metric" style="--tint:#e2f9f3;--icon:#0b9978"><div class="bar">今日活跃<i data-icon="pulse"></i></div><b id="active">—</b><small>今日发送过消息的访客</small></div>
+<div class="metric" style="--tint:#fff2df;--icon:#dd8626"><div class="bar">今日提问<i data-icon="chat"></i></div><b id="usage">—</b><small id="remain"></small></div>
+<div class="metric" style="--tint:#ffecf0;--icon:#df536a"><div class="bar">已封禁<i data-icon="ban"></i></div><b id="banned">—</b><small>当前限制使用的账号</small></div></div>
+<div class="duo"><div class="card"><div class="bar"><h2>提问趋势</h2><select id="period" aria-label="统计周期"><option value="7">近 7 天</option><option value="30">近 30 天</option></select></div><div id="chart"></div><div class="legend"><b>●</b> 访客提问次数　 ○ 未统计　 ·　北京时间</div></div>
+<div class="card"><div class="bar"><h2>每日总额度</h2><button class="link" data-go="prefs">修改设置 ↗</button></div>
+<div class="ring" id="ring"><div><b id="ratio">—</b><small>已用比例</small></div></div>
+<div class="meta bar">今日用量<b id="capacity"></b></div><div class="meta bar">当前模型<b id="current"></b></div></div></div>
+<div class="card"><div class="bar"><h2>最近访客</h2><button class="link" data-go="people">查看全部 →</button></div>
+<div class="scroll"><table><thead><tr><th>访客</th><th>最近消息</th><th>今日提问</th><th>状态</th></tr></thead><tbody id="recent"></tbody></table></div></div></section>
+<section id="apis" hidden><div class="grid">
+<div class="card"><h2>添加 API 接口</h2><p>支持兼容 OpenAI Chat Completions 的服务。</p>
+<form id="add"><label>接口名称<input id="apiName" required maxlength="48" placeholder="例如 备用接口"></label>
+<label>接口地址<input id="apiUrl" type="url" required placeholder="https://example.com/v1"></label><small>填写服务商提供的 API 根地址，保留 /v1 等路径。</small>
+<label>API Key<input id="apiKey" type="password" autocomplete="off" required minlength="5" maxlength="512" placeholder="粘贴密钥"></label>
+<p>密钥只发送给上方地址，保存后不再回显。添加不会切换当前模型。</p>
+<button class="primary" id="discover">验证并获取模型</button><p id="notice" role="status"></p></form></div>
+<div class="card"><h2>已添加的接口</h2><p>在「问答设置」中选择接口和模型。</p><div id="catalog"></div><button data-go="prefs" class="link">去选择模型 →</button></div></div></section>
+<section id="prefs" class="card" hidden><h2>访客模型与会话</h2>
 <form id="settings">
-<div class="grid"><label>每人每天可提问次数<input id="daily" type="number" required min="0" max="1000000" step="1"></label>
-<label>全部访客每天总次数<input id="total" type="number" required min="0" max="1000000" step="1"></label>
-<label>新对话默认模型 · StoreAPI<select id="model" required></select></label></div>
-<small>限额保存后立即生效，已用次数保留。设为 0 将暂停访客问答。管理员不受限。模型仅用于访客，不会修改 Hermes 后台。已有对话发送 /new 后切换模型。</small>
+<div class="grid"><label>API 接口<select id="provider" required></select></label><label>所有访客使用的模型<select id="model" required></select></label></div>
+<p>切换接口或模型会清空所有访客的上下文。下一条消息直接使用新模型。管理员的 Hermes 配置保持不变。</p>
+<div class="grid"><label><input type="checkbox" id="auto_reset"> 空闲后重开对话</label><label>空闲时间（分钟）<input id="idle" type="number" min="1" max="10080" required></label></div>
+<small>关闭后不会因空闲清空上下文。仅保留最近三轮，服务重启或发送 /new 仍会重开。</small>
+<h2 class="actions">机器人介绍</h2>
+<div class="grid"><label>身份介绍<textarea id="identity" rows="3" maxlength="500" placeholder="可选，用户问“你是谁”时使用"></textarea></label><label>首次欢迎语 · /start 和 /new<textarea id="welcome" rows="3" required maxlength="300"></textarea></label></div>
+<small>留空时不指定昵称。更改身份介绍会清空访客上下文，避免沿用旧称呼。</small>
+<h2 class="actions">每日额度</h2><div class="grid"><label>每人每天可提问次数<input id="daily" type="number" required min="0" max="1000000"></label>
+<label>全部访客每天总次数<input id="total" type="number" required min="0" max="1000000"></label></div>
+<small>北京时间零点重置，修改不会清零已用次数。任一上限为 0 时暂停访客提问。</small>
 <div class="grid"><div><label>个人额度用完时的回复<textarea id="personal" required maxlength="300" rows="2"></textarea></label><small id="personalPreview"></small></div>
 <div><label>总额度用完时的回复<textarea id="shared" required maxlength="300" rows="2"></textarea></label><small id="sharedPreview"></small></div></div>
 <div class="bar"><span id="result" role="status"></span><div><button type="button" id="cancel">撤销修改</button> <button id="save" disabled>保存设置</button></div></div>
-</form></details>
+</form></section><section id="people" class="card" hidden>
 <div class="row"><input type="search"  id="q" placeholder="搜索昵称、用户名或 Telegram ID"><select id="kind"><option value="">全部状态</option><option value="0">正常</option><option value="1">已封禁</option></select></div>
-<p id="msg" role="alert"></p><section><table><thead><tr><th>Telegram 用户</th><th>首次登记</th><th>最近消息</th><th>今日提问 / 消息总数</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
-<footer id="foot"></footer></main>
+<section class="scroll"><table><thead><tr><th>Telegram 用户</th><th>首次登记</th><th>最近消息</th><th>今日提问 / 消息总数</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
+ </section><footer id="foot"></footer></div></main></div>
 <script>
-const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false}):'—';
-let data,dirty=false;
-const keys=['daily','total','model','personal','shared'];
-function preview(){
- for(const [k,limit] of [['personal','daily'],['shared','total']]){
-  $(k+'Preview').textContent='预览 · '+$(k).value.replaceAll('{limit}',$(limit).value);
+const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'—';
+const icons={plane:'M2 10 22 2 15 22 10 14 2 10 M10 14 22 2',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',people:'M3 21v-2a6 6 0 0 1 12 0v2 M9 3a4 4 0 1 0 .01 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',api:'M8 3 4 7l4 4 M16 13l4 4-4 4 M4 7h12q4 0 4 4 M20 17H8q-4 0-4-4',tune:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 0M15 16a2 2 0 1 0 .01 0',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',pulse:'M2 12h5l3-8 4 16 3-8h5',ban:'M12 3a9 9 0 1 0 .01 0M6 6l12 12',refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6'};
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[el.dataset.icon]+'"/></svg>');
+let data,dirty=false,mode,timer;
+let code=location.hash.slice(1);
+if(code)history.replaceState(null,'',location.pathname);
+function show(id){
+ document.querySelectorAll('[data-page]').forEach(b=>{
+ const current=b.dataset.page===id;$(b.dataset.page).hidden=!current;b.classList.toggle('active',current);
+ if(current){$('title').textContent=b.textContent;$('crumb').textContent='控制台　/　'+b.textContent}
+ });window.scrollTo(0,0)
+}
+document.querySelectorAll('[data-page],[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.page||b.dataset.go));
+async function post(path,body){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data?.nonce||''},body:JSON.stringify(body)});
+ if(!r.ok)throw Error(r.status);
+ return r.json()
+}
+async function boot(){
+ try{
+ const s=await (await fetch('session')).json();
+ if(s.auth){
+ $('gate').hidden=true;$('app').hidden=false;show('dash');await load();timer=setInterval(load,10000);return
  }
+ mode=s.setup?'setup':'login';
+ $('loginTitle').textContent=s.setup?'创建管理员账号':'管理员登录';
+ $('intro').textContent=s.setup?'首次使用请设置账号和至少 12 位的密码。完成后将关闭注册。':'登录后管理 Telegram 访客、模型和提问额度。';
+ $('again').hidden=!s.setup;$('confirmPass').required=s.setup;
+ $('password').autocomplete=s.setup?'new-password':'current-password';
+ $('signin').textContent=s.setup?'创建账号并进入':'登录管理台';$('signin').disabled=false;
+ if(s.setup&&!s.local&&!code){$('authMsg').textContent='请使用安装终端显示的首次设置链接。';$('signin').disabled=true}
+ }catch{$('authMsg').textContent='无法连接后台，请检查入口地址。'}
+}
+$('account').onsubmit=async e=>{
+ e.preventDefault();
+ if(mode==='setup'&&$('confirmPass').value!==$('password').value){$('authMsg').textContent='两次输入的密码不一致';return}
+ $('signin').disabled=true;
+ try{await post(mode,{username:$('username').value,password:$('password').value,code});location.reload()}
+ catch(err){$('authMsg').textContent=err.message==='429'?'尝试次数过多，请稍后重试。':'请检查账号、密码或首次设置链接。';$('signin').disabled=false}
+};
+$('logout').onclick=async()=>{await post('logout',{});location.reload()};
+$('add').onsubmit=async e=>{
+ e.preventDefault();const url=$('apiUrl').value.trim();
+ if(!confirm('确认向 '+url+' 发送此密钥，验证并保存接口？'))return;
+ $('discover').disabled=true;$('notice').textContent='正在获取模型…';
+ try{
+ let p=await post('provider',{name:$('apiName').value.trim(),url,secret:$('apiKey').value});
+ $('add').reset();$('notice').textContent='已保存 '+p.name+'，发现 '+p.models.length+' 个模型。';await load()
+ }catch{$('notice').textContent='添加失败。请检查名称是否重复、密钥和 HTTPS 地址是否正确，以及接口是否支持 /models。'}
+ finally{$('apiKey').value='';$('discover').disabled=false}
+};
+const keys=['provider','model','identity','welcome','idle','auto_reset','daily','total','personal','shared'];
+function preview(){
+ $('idle').disabled=!$('auto_reset').checked;
+ for(const [k,limit] of [['personal','daily'],['shared','total']])$(k+'Preview').textContent='预览 · '+$(k).value.replaceAll('{limit}',$(limit).value)
+}
+function modelOptions(){
+ const p=data.providers.find(p=>p.id===$('provider').value);
+ $('model').replaceChildren(...(p?.models||[]).map(m=>new Option(m,m)))
 }
 function populate(){
- if(dirty||!data)return;
- if(JSON.stringify(Array.from($('model').options,o=>o.value))!==JSON.stringify(data.models)){
-  $('model').replaceChildren(...data.models.map(m=>new Option(m,m)));
+ const selected=dirty?$('provider').value:data.provider;
+ const m=dirty?$('model').value:data.model;
+ if(JSON.stringify(Array.from($('provider').options,o=>o.value))!==JSON.stringify(data.providers.map(p=>p.id))){
+ $('provider').replaceChildren(...data.providers.map(p=>new Option(p.name,p.id)));
  }
- for(const k of keys)if($(k).value!==String(data[k]))$(k).value=data[k];
+ if($('provider').value!==selected||!$('model').options.length){$('provider').value=selected;modelOptions()}
+ $('model').value=m;
+ if(dirty)return;
+ for(const k of keys.slice(2))if(k==='auto_reset')$(k).checked=data[k];else $(k).value=data[k];
  preview();$('save').disabled=true;
 }
-$('settings').oninput=()=>{dirty=true;preview();$('save').disabled=false;$('result').textContent='尚未保存 · {limit} 会自动替换为对应上限'};
+$('provider').onchange=modelOptions;
+$('settings').oninput=()=>{dirty=true;preview();$('save').disabled=false;$('result').textContent='尚未保存 · {limit} 代表对应上限'};
 $('cancel').onclick=()=>{dirty=false;populate();$('result').textContent='已撤销修改'};
 $('settings').onsubmit=async e=>{
  e.preventDefault();if(!data||!dirty)return;
- const body=Object.fromEntries(keys.map(k=>[k,$(k).type==='number'?$(k).valueAsNumber:$(k).value.trim()]));
+ const body=Object.fromEntries(keys.map(k=>[k,$(k).type==='number'?$(k).valueAsNumber:$(k).type==='checkbox'?$(k).checked:$(k).value.trim()]));
+ if(!body.auto_reset&&!body.idle)body.idle=data.idle;
+ if((body.provider!==data.provider||body.model!==data.model||body.identity!==data.identity)&&!confirm('修改模型、接口或身份将清空所有访客的对话上下文。确认保存？当前选择 '+body.model+'？'))return;
  $('save').disabled=true;
- try{
- const r=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify(body)});
- if(!r.ok)throw Error();
- dirty=false;Object.assign(data,body);populate();draw();$('result').textContent='已保存 · '+new Date().toLocaleTimeString();await load()
- }catch{$('save').disabled=false;$('result').textContent='保存失败，请检查输入和连接后重试'}
+ try{await post('settings',body);dirty=false;Object.assign(data,body);$('result').textContent='已保存 · '+new Date().toLocaleTimeString();await load()}
+ catch{$('save').disabled=false;$('result').textContent='保存失败，请检查输入后重试'}
 };
-function draw(){
+function el(tag,text,cls){let e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function chart(){
  if(!data)return;
- const a=data.users;
- $('count').textContent=a.length;$('usage').textContent=a.reduce((n,u)=>n+(u.day===data.day?u.used:0),0);$('banned').textContent=a.filter(u=>u.blocked).length;
- $('status').textContent=data.enabled?'●  私聊已开放':'仅管理员可用';
- $('hint').textContent='访客模型 '+data.model+' · 每人每天 '+data.daily+' 次，共 '+data.total+' 次，北京时间零点重置';
+ const n=+$('period').value,points=Array.from({length:n},(_,i)=>data.day-n+i+1);
+ const peak=Math.max(1,...points.map(d=>data.trend[d]||0));
+ $('chart').replaceChildren();
+ points.forEach((d,i)=>{
+ let date=new Date(d*86400000).toISOString().slice(5,10).replace('-','/'),known=d>=data.since,num=data.trend[d]||0;
+ const col=el('div','','col'+(known?'':' missing')),bar=el('div','');
+ col.title=date+' · '+(known?num+' 次':'未统计');bar.style.height=(num/peak*80)+'%';
+ if(n===7||i===n-1)col.append(el('span',known?num:'○'));
+ col.append(bar);if(n===7||i%7===0)col.append(el('small',date));$('chart').append(col)
+ })
+}
+function draw(){
+ const a=data.users,vis=a.filter(u=>u.id!==data.owner),used=vis.reduce((n,u)=>n+(u.day===data.day?u.used:0),0),today=t=>Math.floor((t+28800)/86400)===data.day;
+ $('count').textContent=vis.length;$('newCount').textContent='今日新增 '+vis.filter(u=>today(u.first)).length+' 人';
+ $('active').textContent=vis.filter(u=>today(u.last)).length;
+ $('usage').textContent=used;$('remain').textContent='今日剩余 '+Math.max(0,data.total-used)+' 次';
+ $('banned').textContent=vis.filter(u=>u.blocked).length;
+ $('status').textContent=!data.enabled?'仅管理员可用':!data.total||!data.daily?'访客问答已暂停':'● 私聊已开放';
+ $('capacity').textContent=used+' / '+data.total;
+ $('current').textContent=data.model;
+ let percent=data.total?Math.round(100*used/data.total):0;
+ $('ratio').textContent=data.total?percent+'%':'暂停';$('ring').style.setProperty('--used',Math.min(100,percent)+'%');
+ $('clock').textContent='北京时间 '+date(Date.now()/1000);
+ $('recent').replaceChildren();
+ for(const u of vis.slice(0,5)){
+ let tr=$('recent').insertRow();for(const v of [u.name||u.id,date(u.last),u.day===data.day?u.used:0,u.blocked?'已封禁':'正常'])tr.insertCell().textContent=v
+ }
+ if(!vis.length){const c=$('recent').insertRow().insertCell();c.colSpan=4;c.textContent='还没有访客。新用户私聊机器人后会自动出现在这里。'}
+ $('catalog').replaceChildren();
+ for(const p of data.providers){
+ const div=el('div','','provider');div.append(el('h3',p.name+(p.id===data.provider?' · 使用中':'')),el('small',p.url));
+ for(const m of p.models)div.append(el('span',m,'tag'));$('catalog').append(div)
+ }
+ chart();
  $('rows').replaceChildren();
  for(const u of a){
  if(![u.name,'@'+u.handle,u.id].join(' ').toLowerCase().includes($('q').value.trim().toLowerCase())||($('kind').value!==''&&u.blocked!==+$('kind').value))continue;
@@ -72,11 +201,16 @@ function draw(){
  const op=cell(me?'—':'');if(me)continue;
  const b=document.createElement('button');b.textContent=u.blocked?'解封':'封禁';b.className=u.blocked?'ok':'danger';
  b.onclick=async()=>{if(!confirm('确认'+b.textContent+' '+u.name+'（'+u.id+'）？'))return;b.disabled=true;
- try{const r=await fetch('/block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
+ try{const r=await fetch('block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
  op.append(b)
  }
  if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=6;c.textContent='没有匹配的用户'}
 }
-async function load(){try{let r=await fetch('/users');if(!r.ok)throw Error();data=await r.json();populate();draw();$('msg').textContent='';$('foot').textContent='每 10 秒刷新 · 最近更新 '+new Date().toLocaleTimeString()+' · 封禁后停止回复并清除对话上下文'}catch{$('status').textContent='连接已断开';$('msg').textContent='请检查管理隧道连接'}}
-$('reload').onclick=load;$('q').oninput=draw;$('kind').onchange=draw;load();setInterval(load,10000)
-</script></html>
+async function load(){
+ try{
+ let r=await fetch('users');if(r.status===401){clearInterval(timer);location.reload();return}
+ if(!r.ok)throw Error();data=await r.json();populate();draw();$('msg').textContent='';$('foot').textContent='每 10 秒刷新 · 最近更新 '+new Date().toLocaleTimeString()
+ }catch{$('status').textContent='连接已断开';$('msg').textContent='请检查管理服务和网络连接'}
+}
+$('period').onchange=chart;$('reload').onclick=load;$('q').oninput=draw;$('kind').onchange=draw;boot()
+</script></body></html>

@@ -1,8 +1,9 @@
 import os,time,sqlite3,json,threading,queue,logging,socketserver,secrets
 from contextlib import contextmanager
 from pathlib import Path
+from auth import Login
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-import requests,yaml,dotenv
+import requests,yaml,dotenv,socket,ipaddress,re
 from urllib.parse import urlsplit
 home=Path('/home/hermes/.hermes')
 root=Path(os.getenv('MAI_DATA','/var/lib/maimai'))
@@ -27,26 +28,70 @@ def init():
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,handle TEXT,first INTEGER,last INTEGER,n INTEGER DEFAULT 0,blocked INTEGER DEFAULT 0,epoch INTEGER DEFAULT 0,day INTEGER DEFAULT 0,used INTEGER DEFAULT 0);
         CREATE INDEX IF NOT EXISTS by_day ON people(day);
+        CREATE TABLE IF NOT EXISTS usage_days(day INTEGER PRIMARY KEY, questions INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS providers(id TEXT PRIMARY KEY,name TEXT UNIQUE,url TEXT,secret TEXT,models TEXT);
         CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY,ts INTEGER);
         """)
+        today=(int(time.time())+28800)//86400
+        c.execute("INSERT OR IGNORE INTO usage_days SELECT ?,coalesce(sum(used),0) FROM people WHERE day=?",(today,today))
         c.execute("INSERT OR IGNORE INTO people(id,name,handle,first,last) VALUES(?, '管理员','',?,?)",(owner,int(time.time()),0))
+welcome='你好，已开启新对话，请直接发文字提问。问题会交给第三方 AI 服务处理，请勿发送敏感信息。'
 def settings(c):
     r=c.execute('SELECT body FROM settings WHERE id=1').fetchone()
-    if r:return json.loads(r[0])
-    return dict(daily=daily,total=total,model=model,
+    if r:return {'identity':'','welcome':welcome,'idle':30,'auto_reset':True,'provider':'storeapi',**json.loads(r[0])}
+    return dict(identity='',welcome=welcome,idle=30,auto_reset=True,provider="storeapi",daily=daily,total=total,model=model,
         personal='你今天的 {limit} 次提问额度已用完，北京时间明天 0 点恢复。',
-        shared='麦麦今天的访客总额度已用完，北京时间明天 0 点恢复。')
+        shared='今天的访客总额度已用完，北京时间明天 0 点恢复。')
+def public_url(url):
+    if not isinstance(url,str) or len(url)>500 or not re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::443)?(?:/[a-zA-Z0-9._~/-]*)?',url):
+        raise ValueError()
+    host=urlsplit(url).hostname
+    addresses=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+    if not addresses or not all(ipaddress.ip_address(a[4][0]).is_global for a in addresses):
+        raise ValueError()
+    return url.rstrip('/')
+
+def catalog(c):
+    base=[dict(id='storeapi',name='StoreAPI',url=endpoint,models=models)]
+    for r in c.execute('SELECT id,name,url,models FROM providers ORDER BY rowid'):
+        base.append(dict(r,models=json.loads(r['models'])))
+    return base
+
+def add_provider(o):
+    name=o['name'].strip()
+    secret=o['secret'].strip()
+    if not 1<=len(name)<=48 or name.casefold()=='storeapi' or not re.fullmatch(r'[!-~]{5,512}',secret):raise ValueError()
+    url=public_url(o['url'].strip())
+    result=requests.get(url+'/models',headers={'Authorization':'Bearer '+secret},timeout=(5,15),allow_redirects=False)
+    if result.status_code!=200:raise ValueError()
+    ids=list(dict.fromkeys(x['id'] for x in result.json()['data'] if isinstance(x,dict) and isinstance(x.get('id'),str) and 0<len(x['id'])<=160))[:500]
+    if not ids:raise ValueError()
+    pid=secrets.token_hex(12)
+    with db() as c:
+        c.execute('INSERT INTO providers VALUES(?,?,?,?,?)',(pid,name,url,secret,json.dumps(ids)))
+    return dict(id=pid,name=name,url=url,models=ids)
+
 def save_settings(o):
-    if set(o)!={'daily','total','model','personal','shared'}:raise ValueError()
+    if type(o.get('idle'))!=int or not 1<=o['idle']<=10080 or type(o.get('auto_reset'))!=bool:raise ValueError()
+    if not isinstance(o.get('identity'),str) or len(o['identity'])>500:raise ValueError()
+    if set(o)!={'identity','welcome','idle','auto_reset','provider','daily','total','model','personal','shared'}:raise ValueError()
     for k in ('daily','total'):
         if type(o[k])!=int or not 0<=o[k]<=1000000:raise ValueError()
-    for k in ('personal','shared'):
+    for k in ('personal','shared','welcome'):
         if not isinstance(o[k],str) or not 1<=len(o[k].strip())<=300:raise ValueError()
         o[k]=o[k].strip()
-    if o['model'] not in models:raise ValueError()
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        prev=settings(c)
+        allowed=next((p['models'] for p in catalog(c) if p['id']==o['provider']),[])
+        if o['model'] not in allowed:raise ValueError()
+        changed=any(o[k]!=prev[k] for k in ('provider','model','identity'))
+        if changed:
+            c.execute('UPDATE people SET epoch=epoch+1 WHERE id!=?',(owner,))
+            memory.clear()
         c.execute('INSERT OR REPLACE INTO settings VALUES(1,?)',(json.dumps(o,ensure_ascii=False),))
+    return changed
 def block(uid,value):
     if uid==owner:return False
     with db() as c:
@@ -87,21 +132,28 @@ def route(update):
             c.execute('UPDATE people SET epoch=epoch+1 WHERE id=?',(uid,))
             epoch+=1
             memory.pop(uid,None)
-            reply='你好，我是麦麦。已开启新对话，请直接发文字提问。问题会交给第三方 AI 服务处理，请勿发送敏感信息。'
-        elif not text or text.startswith('/'):reply='麦麦仅提供文字问答，请直接发问题。'
+            reply=cfg['welcome']
+        elif not text or text.startswith('/'):reply='本机器人仅提供文字问答，请直接发问题。'
         elif len(text)>2000:reply='请把问题缩短到 2000 字以内。'
         elif (row['used'] if row['day']==day else 0)>=cfg['daily']:
             reply=cfg['personal'].replace('{limit}',str(cfg['daily']))
         elif c.execute('SELECT coalesce(sum(used),0) FROM people WHERE day=?',(day,)).fetchone()[0]>=cfg['total']:
             reply=cfg['shared'].replace('{limit}',str(cfg['total']))
         elif not jobs.full():
+            c.execute("INSERT INTO usage_days VALUES(?,1) ON CONFLICT(day) DO UPDATE SET questions=questions+1",(day,))
             c.execute('UPDATE people SET used=CASE WHEN day=? THEN used+1 ELSE 1 END,day=? WHERE id=?',(day,day,uid))
         else:return False
-    try:jobs.put_nowait((uid,epoch,text,reply,cfg['model']))
+    try:jobs.put_nowait((uid,epoch,text,reply,cfg['model'],cfg['provider']))
     except queue.Full:pass
     return False
-def ask(messages,selected):
-    r=requests.post(endpoint+'/chat/completions',headers={'Authorization':'Bearer '+key},
+def ask(messages,selected,provider):
+    if provider=='storeapi':
+        url,secret=endpoint,key
+    else:
+        with db() as c:
+            url,secret=c.execute('SELECT url,secret FROM providers WHERE id=?',(provider,)).fetchone()
+        url=public_url(url)
+    r=requests.post(url+'/chat/completions',headers={'Authorization':'Bearer '+secret},
         json={'model':selected,'messages':messages,'max_completion_tokens':1024},timeout=(6,70),allow_redirects=False)
     r.raise_for_status()
     answer=r.json()['choices'][0]['message']['content'].strip()
@@ -110,17 +162,23 @@ def ask(messages,selected):
 def send(uid,answer):
     r=requests.post(tg+'sendMessage',json={'chat_id':uid,'text':answer,'link_preview_options':{'is_disabled':True}},timeout=12)
     r.raise_for_status()
-def process(uid,epoch,text,reply,selected):
+def fresh(hist,cfg):
+    return not cfg['auto_reset'] or time.time()-hist[1]<60*cfg['idle']
+def process(uid,epoch,text,reply,selected,provider):
     with locks[uid%128]:
         if not permitted(uid,epoch):return
         if reply is None:
             hist=memory.get(uid,(None,0,[]))
             turns=[]
-            if hist[0]==epoch and time.time()-hist[1]<1800:
-                turns,selected=hist[2],hist[3]
+            with db() as c:cfg=settings(c)
+            if hist[0]==epoch and fresh(hist,cfg):
+                turns=hist[2]
             turns=turns+[{'role':'user','content':text}]
             try:
-                reply=ask([{'role':'system','content':'你是麦麦，提供简洁友好的文字问答。跟随用户的语言，默认使用简体中文。你无法操作服务器、管理账号或查看其他会话。'}]+turns,selected)
+                prompt='提供简洁友好的文字问答。跟随用户的语言，默认使用简体中文。不要自行取名，不透露或猜测模型名称、版本或接口信息。你无法操作服务器或查看其他会话。'
+                if cfg['identity'].strip():
+                    prompt+='被问及身份时使用以下介绍：'+cfg['identity'].strip()
+                reply=ask([{'role':'system','content':prompt}]+turns,selected,provider)
                 if permitted(uid,epoch):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-6:],selected)
             except Exception as ex:
                 logging.warning('model error %s',type(ex).__name__)
@@ -136,6 +194,9 @@ class Base(BaseHTTPRequestHandler):
     def response(self,obj,status=200,mime='application/json'):
         buf=obj if isinstance(obj,bytes) else json.dumps(obj).encode()
         self.send_response(status)
+        if hasattr(self,'session_cookie'):
+            self.send_header('Set-Cookie',self.session_cookie)
+        self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(buf)))
         self.send_header('Cache-Control','no-store')
@@ -145,20 +206,66 @@ class Base(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(buf)
 class Admin(Base):
+    def resolve(self):
+        if self.path=='/' and self.server.private:
+            self.send_response(302)
+            self.send_header('Location',self.server.prefix)
+            self.end_headers()
+            return False
+        if not self.path.startswith(self.server.prefix):
+            self.response({},404)
+            return False
+        self.path='/'+self.path[len(self.server.prefix):]
+        return True
+    def valid_host(self):
+        host=self.headers.get('Host','')
+        if self.server.private:return host==urlsplit(self.server.origin).netloc
+        return bool(re.fullmatch(r'[a-zA-Z0-9.-]+(:[0-9]{1,5})?',host))
+    def cookie(self):
+        return self.headers.get('Cookie','')
     def do_GET(self):
-        if self.headers.get('Host')!=origin[7:]:return self.response({},403)
+        if not self.valid_host():return self.response({},403)
+        if not self.resolve():return
         if self.path=='/':return self.response(Path(__file__).with_name('index.html').read_bytes(),200,'text/html; charset=utf-8')
+        if self.path=='/session':
+            return self.response(dict(auth=login.authorized(self.cookie()),setup=not login.file.exists(),local=self.server.private))
+        if not login.authorized(self.cookie()):return self.response({},401)
         if self.path!='/users':return self.response({},404)
         with db() as c:
             cfg=settings(c)
+            today=(int(time.time())+28800)//86400
+            providers=catalog(c)
+            trend=dict(c.execute('SELECT day,questions FROM usage_days WHERE day>=?',(today-29,)))
+            since=c.execute('SELECT min(day) FROM usage_days').fetchone()[0]
             users=[dict(r) for r in c.execute('SELECT * FROM people ORDER BY last DESC')]
-        self.response(dict(users=users,owner=owner,nonce=nonce,enabled=enabled,day=(int(time.time())+28800)//86400,models=models,**cfg))
+        for u in users:
+            session=memory.get(u['id'])
+            if session and session[0]==u['epoch'] and fresh(session,cfg):
+                u['session_model']=session[3]
+        self.response(dict(providers=providers,trend=trend,since=since,users=users,owner=owner,nonce=nonce,enabled=enabled,day=today,models=models,**cfg))
     def do_POST(self):
-        if self.path not in ('/block','/settings') or self.headers.get('Host')!=origin[7:] or self.headers.get('Origin')!=origin or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+        if not self.resolve():return
+        if not self.valid_host() or self.headers.get('Origin')!=(self.server.origin if self.server.private else 'https://'+self.headers.get('Host','')) or self.headers.get_content_type()!='application/json':
+            return self.response({},403)
         try:
             n=int(self.headers['Content-Length'])
             if not 0<n<8192:raise ValueError()
             o=json.loads(self.rfile.read(n))
+            if self.path in ('/login','/setup','/logout'):
+                if self.path=='/setup' and not self.server.private:
+                    if not bootstrap.exists() or not secrets.compare_digest(bootstrap.read_text().strip(),o.get('code','')):return self.response({},403)
+                if self.path=='/logout':
+                    login.logout(self.cookie())
+                    sid=''
+                else:
+                    code,sid=login.login(o,self.path=='/setup')
+                    if not sid:return self.response({},code)
+                    if self.path=='/setup':bootstrap.unlink(missing_ok=True)
+                self.session_cookie='mai_session='+sid+'; HttpOnly; Path='+self.server.prefix+'; SameSite=Strict; Max-Age='+('28800' if sid else '0')+('' if self.server.private else '; Secure')
+                return self.response({'ok':True})
+            if self.path not in ('/block','/settings','/provider') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path=='/provider':
+                return self.response(add_provider(o))
             if self.path=='/settings':
                 save_settings(o)
                 return self.response({'ok':True})
@@ -200,14 +307,29 @@ if __name__=='__main__':
     models=list(dict.fromkeys([model,*p.get('models',{})]))
     key=env[p['key_env']]
     init()
+    login=Login(root)
     path=Path('/run/maimai/admin.sock')
     path.unlink(missing_ok=True)
     admin=socketserver.ThreadingUnixStreamServer(str(path),Admin)
+    routefile=root/'admin-path'
+    bootstrap=root/'setup-code'
+    if not routefile.exists():routefile.write_text('/admin/'+secrets.token_urlsafe(16)+'/')
+    if not login.file.exists() and not bootstrap.exists():bootstrap.write_text(secrets.token_urlsafe(32))
+    admin.prefix=routefile.read_text().strip()
+    admin.origin=origin
+    admin.private=True
+    if os.getenv('ADMIN_PROXY','yes')=='yes':
+        web=ThreadingHTTPServer(('127.0.0.1',9137),Admin)
+        web.prefix=admin.prefix
+        web.private=False
+        web.origin=''
+        threading.Thread(target=web.serve_forever,daemon=True).start()
     threading.Thread(target=admin.serve_forever,daemon=True).start()
     for _ in range(4):threading.Thread(target=worker,daemon=True).start()
     server=ThreadingHTTPServer(('127.0.0.1',9136),Relay)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     while True:
         time.sleep(60)
+        with db() as c:cfg=settings(c)
         for uid,hist in list(memory.items()):
-            if time.time()-hist[1]>1800 and memory.get(uid) is hist:memory.pop(uid,None)
+            if not fresh(hist,cfg) and memory.get(uid) is hist:memory.pop(uid,None)

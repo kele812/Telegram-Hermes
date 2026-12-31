@@ -1,0 +1,24 @@
+[Unit]
+Description=Maimai Telegram user manager
+After=network-online.target
+Before=hermes-telegram.service
+
+[Service]
+User=hermes
+WorkingDirectory=/opt/maimai
+StateDirectory=maimai
+StateDirectoryMode=0700
+RuntimeDirectory=maimai
+RuntimeDirectoryMode=0700
+EnvironmentFile=/etc/maimai.conf
+ExecStart=/usr/bin/python3 -B /opt/maimai/maimai.py
+Restart=always
+RestartSec=2
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
