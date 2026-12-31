@@ -17,7 +17,7 @@ class Login:
             if len(self.failures)>=8:return 429,None
             user=o['username'].strip()
             password=o['password']
-            if not 1<=len(user)<=64 or not isinstance(password,str) or not 12<=len(password)<=256:return 400,None
+            if not 1<=len(user)<=64 or not isinstance(password,str) or not 6<=len(password)<=256:return 400,None
             if setup:
                 if self.file.exists():return 409,None
                 salt=secrets.token_hex(16)

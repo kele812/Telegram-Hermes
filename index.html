@@ -12,22 +12,22 @@ main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-b
 #gate{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 0,#dfe9ff,transparent 60%),radial-gradient(ellipse at 100% 90%,#dfe0ff,transparent 60%),#f5f7ff;padding:20px}
 #gate form{width:min(440px,100%);padding:36px;box-shadow:0 16px 80px #293a8020}#gate .brand{margin-bottom:32px}#gate button{width:100%;margin-top:18px}#gate input{padding:12px}footer{font-size:12px;padding-bottom:20px}#msg:empty{display:none}
 @media(max-width:1100px){.stats{grid-template-columns:1fr 1fr;row-gap:0}.duo{grid-template-columns:1fr}.grid{gap:10px}.metric{margin-bottom:12px}}
-@media(max-width:760px){aside{position:static;width:100%;padding:14px 3% 8px}aside .brand{margin:0 8px 10px}nav{display:flex;gap:4px}nav small,.profile,nav svg,#crumb{display:none}nav button{font-size:13px;white-space:nowrap;padding:9px 3px;justify-content:center}main{margin:0}header{height:54px}.grid{grid-template-columns:1fr}.card,.metric{padding:15px}.stats{column-gap:10px}.metric b{font-size:25px}.metric .bar{font-size:13px}.metric i{width:24px;height:24px}.metric svg{width:16px}.wrap{margin:18px auto}h1{font-size:22px}#gate form{padding:24px}#rows td:nth-child(2),#rows td:nth-child(3),#people th:nth-child(2),#people th:nth-child(3){display:none}td:first-child{max-width:160px}.col small{font-size:10px}}
+@media(max-width:760px){aside{position:static;width:100%;padding:14px 3% 8px}aside .brand{margin:0 8px 10px}nav{display:flex;gap:4px;overflow:auto}nav small,.profile,nav svg,#crumb{display:none}nav button{font-size:12px;white-space:nowrap;padding:9px 3px;justify-content:center}main{margin:0}header{height:54px}.grid{grid-template-columns:1fr}.card,.metric{padding:15px}.stats{column-gap:10px}.metric b{font-size:25px}.metric .bar{font-size:13px}.metric i{width:24px;height:24px}.metric svg{width:16px}.wrap{margin:18px auto}h1{font-size:22px}#gate form{padding:24px}#rows td:nth-child(2),#rows td:nth-child(3),#people th:nth-child(2),#people th:nth-child(3){display:none}td:first-child{max-width:160px}.col small{font-size:10px}}
 </style>
 <body>
 <div id="gate"><form id="account" class="card">
 <div class="brand"><span class="logo" data-icon="plane"></span>问答管理台</div>
 <h1 id="loginTitle">连接管理服务</h1><p id="intro">正在确认登录状态…</p>
 <label>管理员账号<input id="username" autocomplete="username" maxlength="64" required></label>
-<label>密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>
+<label>密码<input id="password" type="password" minlength="6" maxlength="256" autocomplete="current-password" required></label>
 <label id="again" hidden>确认密码<input id="confirmPass" type="password" autocomplete="new-password"></label>
 <div id="authMsg" role="alert"></div><button id="signin" class="primary" disabled>登录</button></form></div>
 <div id="app" hidden><aside><div class="brand"><span class="logo" data-icon="plane"></span>问答管理台</div>
 <nav><small>概览</small><button data-page="dash"><i data-icon="home"></i>仪表盘</button>
 <button data-page="people"><i data-icon="people"></i>用户管理</button>
 <small>机器人</small><button data-page="apis"><i data-icon="api"></i>API 接口</button>
-<button data-page="prefs"><i data-icon="tune"></i>问答设置</button></nav>
-<div class="profile"><span class="avatar">管</span><div>管理员<small>Telegram · Bot</small></div></aside>
+<button data-page="prefs"><i data-icon="tune"></i>问答设置</button><button data-page="site"><i data-icon="site"></i>网站设置</button></nav>
+<div class="profile"><span class="avatar">管</span><div>网站管理员<small>Telegram · Bot</small></div></aside>
 <main><header><span id="crumb">控制台</span><div class="flex"><span id="status">连接中</span><button id="reload" title="刷新数据" aria-label="刷新数据" data-icon="refresh"></button><button id="logout">退出登录</button></div></header>
 <div class="wrap"><div class="bar"><h1 id="title">仪表盘</h1><small id="clock"></small></div><p id="msg" role="alert"></p>
 <section id="dash">
@@ -42,6 +42,15 @@ main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-b
 <div class="meta bar">今日用量<b id="capacity"></b></div><div class="meta bar">当前模型<b id="current"></b></div></div></div>
 <div class="card"><div class="bar"><h2>最近访客</h2><button class="link" data-go="people">查看全部 →</button></div>
 <div class="scroll"><table><thead><tr><th>访客</th><th>最近消息</th><th>今日提问</th><th>状态</th></tr></thead><tbody id="recent"></tbody></table></div></div></section>
+<section id="site" class="card" hidden>
+<h2>后台访问地址</h2><p>域名和端口由浏览器当前访问地址决定，反代请在宝塔设置。</p>
+<form id="pathForm">
+<label for="address">当前后台地址</label><div class="row"><input style="flex:1" id="address" readonly><button id="copy" type="button">复制地址</button></div>
+<label>后台路径<input id="path" required maxlength="98" placeholder="/admin/your-path/"></label>
+<small>可用英文字母、数字、下划线和短横线，用 / 分隔。请保存新地址，修改后需要重新登录。</small>
+<p id="newAddress"></p>
+<div class="bar actions"><span id="pathMsg" role="status"></span><button class="primary">保存路径并重新登录</button></div>
+</form></section>
 <section id="apis" hidden><div class="grid">
 <div class="card"><h2>添加 API 接口</h2><p>支持兼容 OpenAI Chat Completions 的服务。</p>
 <form id="add"><label>接口名称<input id="apiName" required maxlength="48" placeholder="例如 备用接口"></label>
@@ -65,13 +74,13 @@ main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-b
 <div class="grid"><div><label>个人额度用完时的回复<textarea id="personal" required maxlength="300" rows="2"></textarea></label><small id="personalPreview"></small></div>
 <div><label>总额度用完时的回复<textarea id="shared" required maxlength="300" rows="2"></textarea></label><small id="sharedPreview"></small></div></div>
 <div class="bar"><span id="result" role="status"></span><div><button type="button" id="cancel">撤销修改</button> <button id="save" disabled>保存设置</button></div></div>
-</form></section><section id="people" class="card" hidden>
+</form></section><section id="people" class="card" hidden><p>机器人所有者可在 Telegram 使用 Hermes。其他账号为问答访客。列表中的身份不授予网站登录权限。</p>
 <div class="row"><input type="search"  id="q" placeholder="搜索昵称、用户名或 Telegram ID"><select id="kind"><option value="">全部状态</option><option value="0">正常</option><option value="1">已封禁</option></select></div>
 <section class="scroll"><table><thead><tr><th>Telegram 用户</th><th>首次登记</th><th>最近消息</th><th>今日提问 / 消息总数</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
  </section><footer id="foot"></footer></div></main></div>
 <script>
 const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'—';
-const icons={plane:'M2 10 22 2 15 22 10 14 2 10 M10 14 22 2',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',people:'M3 21v-2a6 6 0 0 1 12 0v2 M9 3a4 4 0 1 0 .01 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',api:'M8 3 4 7l4 4 M16 13l4 4-4 4 M4 7h12q4 0 4 4 M20 17H8q-4 0-4-4',tune:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 0M15 16a2 2 0 1 0 .01 0',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',pulse:'M2 12h5l3-8 4 16 3-8h5',ban:'M12 3a9 9 0 1 0 .01 0M6 6l12 12',refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6'};
+const icons={site:'M3 4h18v14H3zM3 8h18M8 21h8M12 18v3',plane:'M2 10 22 2 15 22 10 14 2 10 M10 14 22 2',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',people:'M3 21v-2a6 6 0 0 1 12 0v2 M9 3a4 4 0 1 0 .01 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',api:'M8 3 4 7l4 4 M16 13l4 4-4 4 M4 7h12q4 0 4 4 M20 17H8q-4 0-4-4',tune:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 0M15 16a2 2 0 1 0 .01 0',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',pulse:'M2 12h5l3-8 4 16 3-8h5',ban:'M12 3a9 9 0 1 0 .01 0M6 6l12 12',refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6'};
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[el.dataset.icon]+'"/></svg>');
 let data,dirty=false,mode,timer;
 let code=location.hash.slice(1);
@@ -96,7 +105,7 @@ async function boot(){
  }
  mode=s.setup?'setup':'login';
  $('loginTitle').textContent=s.setup?'创建管理员账号':'管理员登录';
- $('intro').textContent=s.setup?'首次使用请设置账号和至少 12 位的密码。完成后将关闭注册。':'登录后管理 Telegram 访客、模型和提问额度。';
+ $('intro').textContent=s.setup?'首次使用请设置账号和至少 6 位的密码。完成后将关闭注册。':'登录后管理 Telegram 访客、模型和提问额度。';
  $('again').hidden=!s.setup;$('confirmPass').required=s.setup;
  $('password').autocomplete=s.setup?'new-password':'current-password';
  $('signin').textContent=s.setup?'创建账号并进入':'登录管理台';$('signin').disabled=false;
@@ -197,7 +206,7 @@ function draw(){
  const row=$('rows').insertRow(),me=u.id===data.owner;
  const cell=t=>{let c=row.insertCell();c.textContent=t;return c};
  let name=cell(u.name||'未命名'),sub=document.createElement('small');sub.textContent=(u.handle?'@'+u.handle+' · ':'')+u.id;name.append(sub);
- cell(date(u.first));cell(date(u.last));cell(me?'— / '+u.n:(u.day===data.day?u.used:0)+' / '+u.n);cell(me?'管理员':u.blocked?'已封禁':'正常').className=u.blocked?'danger':'ok';
+ cell(date(u.first));cell(date(u.last));cell(me?'— / '+u.n:(u.day===data.day?u.used:0)+' / '+u.n);cell(me?'机器人所有者':u.blocked?'已封禁':'正常').className=u.blocked?'danger':'ok';
  const op=cell(me?'—':'');if(me)continue;
  const b=document.createElement('button');b.textContent=u.blocked?'解封':'封禁';b.className=u.blocked?'ok':'danger';
  b.onclick=async()=>{if(!confirm('确认'+b.textContent+' '+u.name+'（'+u.id+'）？'))return;b.disabled=true;
@@ -206,6 +215,20 @@ function draw(){
  }
  if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=6;c.textContent='没有匹配的用户'}
 }
+$('address').value=location.origin+location.pathname;
+$('path').value=location.pathname;
+function newPath(){return '/'+$('path').value.trim().replace(/^\/+|\/+$/g,'')+'/'}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('address').value);$('pathMsg').textContent='地址已复制'}catch{$('address').select();$('pathMsg').textContent='已选中，请手动复制'}};
+$('path').oninput=()=>{$('newAddress').textContent='新地址　'+location.origin+newPath()};
+$('pathForm').onsubmit=async e=>{
+ e.preventDefault();
+ const path=newPath();
+ if(!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/$/.test(path)||path.length>98){$('pathMsg').textContent='请输入合法路径';return}
+ if(path===location.pathname){$('pathMsg').textContent='地址未变化';return}
+ if(!confirm('修改后旧路径将失效，所有管理员会话将退出。确认使用 '+location.origin+path+' ？'))return;
+ try{let r=await post('path',{path});if(r.path!==path)throw Error();location.replace(location.origin+path)}
+ catch{$('pathMsg').textContent='修改失败，请检查路径或重新登录'}
+};
 async function load(){
  try{
  let r=await fetch('users');if(r.status===401){clearInterval(timer);location.reload();return}

@@ -143,5 +143,20 @@ with patch.object(m,'public_url',side_effect=lambda u:u),patch.object(m.requests
     assert 'mock-key' not in json.dumps(req('users'))
 assert req('logout',{})[0]==200 and req('users')[0]==401
 assert req('login',cred)[0]==200
+cookie=req('login',cred)[1].split(';')[0]
+assert req('path',dict(path='../bad'),m.nonce)[0]==400
+assert req('path',dict(path='site/test'),m.nonce)[0]==200
+assert req('session')[0]==404
+web.prefix='/site/test/'
+assert req('users')[0]==401
+assert req('login',cred)[0]==200
 web.shutdown()
 print('HTTP onboarding, login, provider, settings and logout PASS')
+with tempfile.TemporaryDirectory() as td:
+    auth=m.Login(Path(td))
+    for length,expected in [(5,400),(6,200)]:
+        sample=dict(username='example',password='x'*length)
+        assert auth.login(sample,True)[0]==expected
+    assert auth.login(sample)[0]==200
+    assert auth.login({**sample,'password':'y'*6})[0]==401
+print('short password boundary PASS')

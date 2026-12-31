@@ -205,17 +205,20 @@ class Base(BaseHTTPRequestHandler):
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(buf)
+path_lock=threading.Lock()
 class Admin(Base):
     def resolve(self):
+        pathfile=root/'admin-path'
+        self.prefix=pathfile.read_text().strip() if pathfile.exists() else self.server.prefix
         if self.path=='/' and self.server.private:
             self.send_response(302)
-            self.send_header('Location',self.server.prefix)
+            self.send_header('Location',self.prefix)
             self.end_headers()
             return False
-        if not self.path.startswith(self.server.prefix):
+        if not self.path.startswith(self.prefix):
             self.response({},404)
             return False
-        self.path='/'+self.path[len(self.server.prefix):]
+        self.path='/'+self.path[len(self.prefix):]
         return True
     def valid_host(self):
         host=self.headers.get('Host','')
@@ -261,9 +264,25 @@ class Admin(Base):
                     code,sid=login.login(o,self.path=='/setup')
                     if not sid:return self.response({},code)
                     if self.path=='/setup':bootstrap.unlink(missing_ok=True)
-                self.session_cookie='mai_session='+sid+'; HttpOnly; Path='+self.server.prefix+'; SameSite=Strict; Max-Age='+('28800' if sid else '0')+('' if self.server.private else '; Secure')
+                self.session_cookie='mai_session='+sid+'; HttpOnly; Path='+self.prefix+'; SameSite=Strict; Max-Age='+('28800' if sid else '0')+('' if self.server.private else '; Secure')
                 return self.response({'ok':True})
-            if self.path not in ('/block','/settings','/provider') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path not in ('/block','/settings','/provider','/path') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path=='/path':
+                new=o['path'].strip().strip('/')
+                if len(new)>96 or not re.fullmatch(r'[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*',new):
+                    return self.response({},400)
+                new='/'+new+'/'
+                if new==self.prefix:return self.response({'path':new})
+                with path_lock:
+                    f=root/'admin-path'
+                    if f.exists() and f.read_text().strip()!=self.prefix:return self.response({},409)
+                    tmp=f.with_suffix('.tmp')
+                    tmp.write_text(new)
+                    tmp.chmod(0o600)
+                    tmp.replace(f)
+                    with login.lock:login.sessions.clear()
+                self.session_cookie='mai_session=; HttpOnly; Path='+self.prefix+'; SameSite=Strict; Max-Age=0'+('' if self.server.private else '; Secure')
+                return self.response({'path':new})
             if self.path=='/provider':
                 return self.response(add_provider(o))
             if self.path=='/settings':
