@@ -208,6 +208,26 @@ web.prefix='/site/test/'
 check_entry(web.prefix,200)
 assert req('users')[0]==401
 assert req('login',cred)[0]==200
+cookie=req('login',cred)[1].split(';')[0]
+assert req('users')[2]['guests_open']
+assert req('access',{'open':False})[0]==403
+assert req('access',{'open':'false'},m.nonce)[0]==400
+visit(901,991,'queued')
+assert req('access',{'open':False},m.nonce)[0]==200
+before=req('users')[2]
+assert not before['guests_open'] and visit(902,42,'owner')
+with patch.object(m,'ask') as ask:
+    n=len(out);run();assert len(out)==n
+    for i,text in enumerate(('question','/start','/new'),903):
+        visit(i,991,text);run();assert out[-1]==(991,m.PAUSED)
+    after=req('users')[2]
+    assert after['trend']==before['trend']
+    assert next(u for u in after['users'] if u['id']==991)['used']==1
+    assert req('access',{'open':True},m.nonce)[0]==200
+    ask.return_value='ok'
+    visit(906,991,'again');run();assert out[-1]==(991,'ok')
+    ask.assert_called_once()
+print('visitor access, owner bypass, paused quotas and resume PASS')
 web.shutdown()
 print('HTTP onboarding, login, provider, settings and logout PASS')
 with tempfile.TemporaryDirectory() as td:

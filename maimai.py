@@ -32,6 +32,8 @@ def init():
         CREATE TABLE IF NOT EXISTS overrides(uid INTEGER PRIMARY KEY, day INTEGER NOT NULL, cap INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS usage_days(day INTEGER PRIMARY KEY, questions INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS providers(id TEXT PRIMARY KEY,name TEXT UNIQUE,url TEXT,secret TEXT,models TEXT);
+        CREATE TABLE IF NOT EXISTS access_gate(id INTEGER PRIMARY KEY, revision INTEGER NOT NULL);
+        INSERT OR IGNORE INTO access_gate VALUES(1,0);
         CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY,ts INTEGER);
         """)
@@ -129,9 +131,13 @@ def block(uid,value):
         ok=c.execute('UPDATE people SET blocked=?, epoch=epoch+1 WHERE id=?',(int(value),uid)).rowcount
     memory.pop(uid,None)
     return bool(ok)
-def permitted(uid,epoch):
+PAUSED='访客问答暂时关闭，请稍后再试。本次不扣除提问次数。'
+def gate(c):
+    # Even revisions allow guests. A toggle invalidates earlier queued replies.
+    return c.execute('SELECT revision FROM access_gate WHERE id=1').fetchone()[0]
+def permitted(uid,epoch,revision):
     with db() as c:
-        return bool(c.execute('SELECT 1 FROM people WHERE id=? AND blocked=0 AND epoch=?',(uid,epoch)).fetchone())
+        return enabled and gate(c)==revision and bool(c.execute('SELECT 1 FROM people WHERE id=? AND blocked=0 AND epoch=?',(uid,epoch)).fetchone())
 def route(update):
     msg=update.get('message') or {}
     user=msg.get('from') or {}
@@ -161,7 +167,9 @@ def route(update):
         override=c.execute('SELECT cap FROM overrides WHERE uid=? AND day=?',(uid,day)).fetchone()
         personal=override[0] if override and cfg['daily'] else cfg['daily']
         reply=None
-        if reset:
+        revision=gate(c)
+        if revision%2:reply=PAUSED
+        elif reset:
             c.execute('UPDATE people SET epoch=epoch+1 WHERE id=?',(uid,))
             epoch+=1
             memory.pop(uid,None)
@@ -176,7 +184,7 @@ def route(update):
             c.execute("INSERT INTO usage_days VALUES(?,1) ON CONFLICT(day) DO UPDATE SET questions=questions+1",(day,))
             c.execute('UPDATE people SET used=CASE WHEN day=? THEN used+1 ELSE 1 END,day=? WHERE id=?',(day,day,uid))
         else:return False
-    try:jobs.put_nowait((uid,epoch,text,reply,cfg['model'],cfg['provider']))
+    try:jobs.put_nowait((uid,epoch,text,reply,cfg['model'],cfg['provider'],revision))
     except queue.Full:pass
     return False
 def ask(messages,selected,provider):
@@ -211,9 +219,9 @@ def send(uid,answer):
     r.raise_for_status()
 def fresh(hist,cfg):
     return not cfg['auto_reset'] or time.time()-hist[1]<60*cfg['idle']
-def process(uid,epoch,text,reply,selected,provider):
+def process(uid,epoch,text,reply,selected,provider,revision):
     with locks[uid%128]:
-        if not permitted(uid,epoch):return
+        if not permitted(uid,epoch,revision):return
         if reply is None:
             hist=memory.get(uid,(None,0,[]))
             turns=[]
@@ -229,12 +237,12 @@ def process(uid,epoch,text,reply,selected,provider):
                 if cfg['identity'].strip():
                     prompt+='\n被问及身份时使用以下介绍：'+cfg['identity'].strip()
                 reply=ask([{'role':'system','content':prompt}]+turns,selected,provider)
-                if permitted(uid,epoch):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-20:],selected)
+                if permitted(uid,epoch,revision):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-20:],selected)
             except Exception as ex:
                 logging.warning('model error %s',type(ex).__name__)
                 reply='暂时无法回答，请稍后再试。'
         for part in split_reply(reply):
-            if not permitted(uid,epoch):break
+            if not permitted(uid,epoch,revision):break
             send(uid,part)
 def worker():
     while True:
@@ -292,6 +300,7 @@ class Admin(Base):
         with db() as c:
             cfg=settings(c)
             today=(int(time.time())+28800)//86400
+            guests_open=gate(c)%2==0
             providers=catalog(c)
             trend=dict(c.execute('SELECT day,questions FROM usage_days WHERE day>=?',(today-29,)))
             since=c.execute('SELECT min(day) FROM usage_days').fetchone()[0]
@@ -300,7 +309,7 @@ class Admin(Base):
             session=memory.get(u['id'])
             if session and session[0]==u['epoch'] and fresh(session,cfg):
                 u['session_model']=session[3]
-        self.response(dict(providers=providers,trend=trend,since=since,users=users,owner=owner,nonce=nonce,enabled=enabled,day=today,models=models,**cfg))
+        self.response(dict(providers=providers,trend=trend,since=since,users=users,owner=owner,nonce=nonce,enabled=enabled,guests_open=guests_open,day=today,models=models,**cfg))
     def do_POST(self):
         if not self.resolve():return
         if not self.valid_host() or self.headers.get('Origin')!=(self.server.origin if self.server.private else 'https://'+self.headers.get('Host','')) or self.headers.get_content_type()!='application/json':
@@ -321,7 +330,14 @@ class Admin(Base):
                     if self.path=='/setup':bootstrap.unlink(missing_ok=True)
                 self.session_cookie='mai_session='+sid+'; HttpOnly; Path='+self.prefix+'; SameSite=Strict; Max-Age='+('28800' if sid else '0')+('' if self.server.private else '; Secure')
                 return self.response({'ok':True})
-            if self.path not in ('/block','/settings','/provider','/path','/quota') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path not in ('/block','/settings','/provider','/path','/quota','/access') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path=='/access':
+                if not enabled or type(o.get('open'))!=bool:raise ValueError()
+                with db() as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    if (gate(c)%2==0)!=o['open']:
+                        c.execute('UPDATE access_gate SET revision=revision+1 WHERE id=1')
+                return self.response({'ok':True})
             if self.path=='/quota':
                 change_quota(o)
                 return self.response({'ok':True})
