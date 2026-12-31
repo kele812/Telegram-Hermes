@@ -138,6 +138,21 @@ assert d['owner']==42
 with m.db() as c:cfg=m.settings(c)
 assert req('settings',{**cfg,'idle':45},d['nonce'])[0]==200
 assert req('users')[2]['idle']==45
+assert d['system_prompt']==m.NEWS_PROMPT
+with patch.object(m,'ask',return_value='reply') as capture:
+    visit(301,199,'新闻');run()
+    assert m.NEWS_PROMPT in capture.call_args.args[0][0]['content']
+    override={**cfg,'daily':30,'idle':45,'system_prompt':'只用可靠来源'}
+    assert req('settings',override,d['nonce'])[0]==200
+    visit(302,199,'再介绍一下');run()
+    messages=capture.call_args.args[0]
+    assert '只用可靠来源' in messages[0]['content'] and messages[1]['content']=='新闻'
+    assert req('settings',{**override,'system_prompt':'问'*3001},d['nonce'])[0]==400
+    assert req('settings',{**override,'system_prompt':''},d['nonce'])[0]==200
+    visit(303,199,'普通问题');run()
+    assert '只用可靠来源' not in capture.call_args.args[0][0]['content']
+    assert req('users')[2]['identity']==cfg['identity']
+print('visitor per-turn system instructions PASS')
 with patch.object(m,'public_url',side_effect=lambda u:u),patch.object(m.requests,'get',return_value=Mock(status_code=200,json=lambda:{'data':[{'id':'model-x'}]})):
     assert req('provider',dict(name='Demo',url='https://example.invalid/v1',secret='mock-key'),d['nonce'])[0]==200
     assert 'mock-key' not in json.dumps(req('users'))

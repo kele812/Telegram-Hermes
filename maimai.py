@@ -39,10 +39,15 @@ def init():
         c.execute("INSERT OR IGNORE INTO usage_days SELECT ?,coalesce(sum(used),0) FROM people WHERE day=?",(today,today))
         c.execute("INSERT OR IGNORE INTO people(id,name,handle,first,last) VALUES(?, '管理员','',?,?)",(owner,int(time.time()),0))
 welcome='你好，已开启新对话，请直接发文字提问。问题会交给第三方 AI 服务处理，请勿发送敏感信息。'
+NEWS_PROMPT="""默认使用简体中文回答，用户指定其他语言时按要求切换。
+遇到新闻、最新进展或其他时效性问题时，优先联网搜索并核对原文。优先参考官方机构、原始公告和可靠媒体，重要信息尽量交叉核实。
+先概括最新进展，再补充必要背景。区分事件发生时间、报道发布时间和信息截止时间，尽量写出具体日期，避免把旧闻当作新消息。
+把已核实事实、当事方说法、未经证实的传闻和个人观点分开。报道有冲突时指出分歧，说明哪些信息仍待确认。
+在相关事实旁标注来源编号，并附上实际查阅的原文链接。无法联网或证据不足时明确说明，不编造消息、时间或来源。"""
 def settings(c):
     r=c.execute('SELECT body FROM settings WHERE id=1').fetchone()
-    if r:return {'search':True,'identity':'','welcome':welcome,'idle':30,'auto_reset':True,'provider':'storeapi',**json.loads(r[0])}
-    return dict(search=True,identity='',welcome=welcome,idle=30,auto_reset=True,provider="storeapi",daily=daily,total=total,model=model,
+    if r:return {'system_prompt':NEWS_PROMPT,'search':True,'identity':'','welcome':welcome,'idle':30,'auto_reset':True,'provider':'storeapi',**json.loads(r[0])}
+    return dict(system_prompt=NEWS_PROMPT,search=True,identity='',welcome=welcome,idle=30,auto_reset=True,provider="storeapi",daily=daily,total=total,model=model,
         personal='你今天的 {limit} 次提问额度已用完，北京时间明天 0 点恢复。',
         shared='今天的访客总额度已用完，北京时间明天 0 点恢复。')
 def public_url(url):
@@ -78,7 +83,8 @@ def save_settings(o):
     if type(o.get('idle'))!=int or not 1<=o['idle']<=10080 or type(o.get('auto_reset'))!=bool:raise ValueError()
     if not isinstance(o.get('identity'),str) or len(o['identity'])>500:raise ValueError()
     if type(o.get('search'))!=bool:raise ValueError()
-    if set(o)!={'search','identity','welcome','idle','auto_reset','provider','daily','total','model','personal','shared'}:raise ValueError()
+    if not isinstance(o.get('system_prompt'),str) or len(o['system_prompt'])>3000:raise ValueError()
+    if set(o)!={'system_prompt','search','identity','welcome','idle','auto_reset','provider','daily','total','model','personal','shared'}:raise ValueError()
     for k in ('daily','total'):
         if type(o[k])!=int or not 0<=o[k]<=1000000:raise ValueError()
     for k in ('personal','shared','welcome'):
@@ -216,8 +222,10 @@ def process(uid,epoch,text,reply,selected,provider):
             turns=turns+[{'role':'user','content':text}]
             try:
                 prompt='提供简洁友好的文字问答。跟随用户的语言，默认使用简体中文。不要自行取名，不透露或猜测模型名称、版本或接口信息。你无法操作服务器或查看其他会话。'
+                if cfg['system_prompt'].strip():
+                    prompt+='\n每轮回答遵循以下规则：\n'+cfg['system_prompt'].strip()
                 if cfg['identity'].strip():
-                    prompt+='被问及身份时使用以下介绍：'+cfg['identity'].strip()
+                    prompt+='\n被问及身份时使用以下介绍：'+cfg['identity'].strip()
                 reply=ask([{'role':'system','content':prompt}]+turns,selected,provider)
                 if permitted(uid,epoch):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-20:],selected)
             except Exception as ex:
@@ -294,7 +302,7 @@ class Admin(Base):
             return self.response({},403)
         try:
             n=int(self.headers['Content-Length'])
-            if not 0<n<8192:raise ValueError()
+            if not 0<n<(32768 if self.path=='/settings' else 8192):raise ValueError()
             o=json.loads(self.rfile.read(n))
             if self.path in ('/login','/setup','/logout'):
                 if self.path=='/setup' and not self.server.private:

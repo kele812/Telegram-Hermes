@@ -73,6 +73,9 @@ dialog::backdrop{background:#101c3b66}
 <small>关闭后不会因空闲清空上下文。最多保留最近十轮，服务重启或发送 /new 仍会重开。</small>
 <label><input type="checkbox" id="search"> 允许访客联网搜索</label>
 <small>由 Hermes 搜索公开网页并按需读取来源。每次提问最多两次工具调用，计入一次访客额度。搜索词会发给搜索服务，模型可能产生额外用量。</small>
+<h2 class="actions"><label for="system_prompt">系统提示词</label></h2>
+<textarea id="system_prompt" rows="8" maxlength="3000" placeholder="填写每轮访客问答应遵循的规则"></textarea>
+<small>保存后从下一条访客提问开始生效，不清空现有对话。最多 3000 字，留空可取消附加规则。请勿填写密钥或个人隐私。联网能力由上方开关控制。</small>
 <h2 class="actions">机器人介绍</h2>
 <div class="grid"><label>身份介绍<textarea id="identity" rows="3" maxlength="500" placeholder="可选，用户问“你是谁”时使用"></textarea></label><label>首次欢迎语 · /start 和 /new<textarea id="welcome" rows="3" required maxlength="300"></textarea></label></div>
 <small>留空时不指定昵称。更改身份介绍会清空访客上下文，避免沿用旧称呼。</small>
@@ -146,7 +149,7 @@ $('add').onsubmit=async e=>{
  }catch{$('notice').textContent='添加失败。请检查名称是否重复、密钥和 HTTPS 地址是否正确，以及接口是否支持 /models。'}
  finally{$('apiKey').value='';$('discover').disabled=false}
 };
-const keys=['provider','model','identity','welcome','idle','auto_reset','search','daily','total','personal','shared'];
+const keys=['provider','model','system_prompt','identity','welcome','idle','auto_reset','search','daily','total','personal','shared'];
 function preview(){
  $('idle').disabled=!$('auto_reset').checked;
  for(const [k,limit] of [['personal','daily'],['shared','total']])$(k+'Preview').textContent='预览 · '+$(k).value.replaceAll('{limit}',$(limit).value)
