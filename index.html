@@ -1,0 +1,82 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>麦麦 · 用户管理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#142e36;font:15px/1.5 system-ui,sans-serif}main,header div{width:min(1100px,93%);margin:auto}header{background:#103a3d;color:white}header div,.bar,.row{display:flex;align-items:center;gap:14px}header div{height:68px;font-size:19px}header span{margin-left:auto;font-size:13px;color:#b9e8d6}svg{width:34px}main{padding:32px 0}h1{font-size:27px;margin:0}small,p{color:#647680}p{margin:6px 0 22px}.bar{justify-content:space-between;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:30px}.stats div,section{background:white;border:1px solid #dee6e7;border-radius:14px}.stats div{padding:18px;color:#597078}.stats b{display:block;font-size:28px;color:#103a3d}button,input,select{font:inherit;border:1px solid #cedadb;background:white;border-radius:9px;padding:9px 14px;color:inherit}button{cursor:pointer}button:hover{background:#eef6f5}input{min-width:0;flex:1}.row{margin-bottom:16px}section{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:16px;border-bottom:1px solid #e6edee}th{color:#537078;font-size:13px;background:#fafcfc}small{display:block}.danger{color:#b13c39}.ok{color:#097761}td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:170px}#msg{color:#b13c39}td button{padding:5px 14px}footer{color:#657880;margin-top:14px;font-size:13px}@media(max-width:600px){.stats div{padding:9px;font-size:13px}.stats{gap:7px}td,th{padding:12px}td:nth-child(2),td:nth-child(3),td:nth-child(4),th:nth-child(2),th:nth-child(3),th:nth-child(4){display:none}td:first-child{min-width:115px}}
+
+details{margin:0 0 20px;background:white;border:1px solid #d6e4e1;border-radius:14px;padding:16px 20px}
+summary{font-weight:650;cursor:pointer;color:#125853}
+form{border-top:1px solid #edf2f2;margin-top:14px;padding-top:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
+label{display:block;font-weight:550}form input,form select,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-weight:400}
+textarea{padding:10px;border:1px solid #cedadb;border-radius:9px;resize:vertical;color:inherit}
+form small{margin:7px 0 16px}#save{background:#116659;color:white;border:0;padding:10px 22px}#save:disabled{opacity:0.5}
+#result{font-size:14px}summary::marker{color:#137a68}
+</style>
+<header><div><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#ade6c2"/><path d="M10 26V14l10 10 10-10v12" stroke="#103a3d" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>麦麦</b> <span id="status">正在连接</span></div></header>
+<main><div class="bar"><h1>用户管理</h1><button id="reload">刷新</button></div><p id="hint"></p>
+<div class="stats"><div>全部用户<b id="count">—</b></div><div>今日访客提问<b id="usage">—</b></div><div>已封禁<b id="banned">—</b></div></div>
+<details open><summary>访客设置 · 每日限额与默认模型</summary>
+<form id="settings">
+<div class="grid"><label>每人每天可提问次数<input id="daily" type="number" required min="0" max="1000000" step="1"></label>
+<label>全部访客每天总次数<input id="total" type="number" required min="0" max="1000000" step="1"></label>
+<label>新对话默认模型 · StoreAPI<select id="model" required></select></label></div>
+<small>限额保存后立即生效，已用次数保留。设为 0 将暂停访客问答。管理员不受限。模型仅用于访客，不会修改 Hermes 后台。已有对话发送 /new 后切换模型。</small>
+<div class="grid"><div><label>个人额度用完时的回复<textarea id="personal" required maxlength="300" rows="2"></textarea></label><small id="personalPreview"></small></div>
+<div><label>总额度用完时的回复<textarea id="shared" required maxlength="300" rows="2"></textarea></label><small id="sharedPreview"></small></div></div>
+<div class="bar"><span id="result" role="status"></span><div><button type="button" id="cancel">撤销修改</button> <button id="save" disabled>保存设置</button></div></div>
+</form></details>
+<div class="row"><input type="search"  id="q" placeholder="搜索昵称、用户名或 Telegram ID"><select id="kind"><option value="">全部状态</option><option value="0">正常</option><option value="1">已封禁</option></select></div>
+<p id="msg" role="alert"></p><section><table><thead><tr><th>Telegram 用户</th><th>首次登记</th><th>最近消息</th><th>今日提问 / 消息总数</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
+<footer id="foot"></footer></main>
+<script>
+const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false}):'—';
+let data,dirty=false;
+const keys=['daily','total','model','personal','shared'];
+function preview(){
+ for(const [k,limit] of [['personal','daily'],['shared','total']]){
+  $(k+'Preview').textContent='预览 · '+$(k).value.replaceAll('{limit}',$(limit).value);
+ }
+}
+function populate(){
+ if(dirty||!data)return;
+ if(JSON.stringify(Array.from($('model').options,o=>o.value))!==JSON.stringify(data.models)){
+  $('model').replaceChildren(...data.models.map(m=>new Option(m,m)));
+ }
+ for(const k of keys)if($(k).value!==String(data[k]))$(k).value=data[k];
+ preview();$('save').disabled=true;
+}
+$('settings').oninput=()=>{dirty=true;preview();$('save').disabled=false;$('result').textContent='尚未保存 · {limit} 会自动替换为对应上限'};
+$('cancel').onclick=()=>{dirty=false;populate();$('result').textContent='已撤销修改'};
+$('settings').onsubmit=async e=>{
+ e.preventDefault();if(!data||!dirty)return;
+ const body=Object.fromEntries(keys.map(k=>[k,$(k).type==='number'?$(k).valueAsNumber:$(k).value.trim()]));
+ $('save').disabled=true;
+ try{
+ const r=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify(body)});
+ if(!r.ok)throw Error();
+ dirty=false;Object.assign(data,body);populate();draw();$('result').textContent='已保存 · '+new Date().toLocaleTimeString();await load()
+ }catch{$('save').disabled=false;$('result').textContent='保存失败，请检查输入和连接后重试'}
+};
+function draw(){
+ if(!data)return;
+ const a=data.users;
+ $('count').textContent=a.length;$('usage').textContent=a.reduce((n,u)=>n+(u.day===data.day?u.used:0),0);$('banned').textContent=a.filter(u=>u.blocked).length;
+ $('status').textContent=data.enabled?'●  私聊已开放':'仅管理员可用';
+ $('hint').textContent='访客模型 '+data.model+' · 每人每天 '+data.daily+' 次，共 '+data.total+' 次，北京时间零点重置';
+ $('rows').replaceChildren();
+ for(const u of a){
+ if(![u.name,'@'+u.handle,u.id].join(' ').toLowerCase().includes($('q').value.trim().toLowerCase())||($('kind').value!==''&&u.blocked!==+$('kind').value))continue;
+ const row=$('rows').insertRow(),me=u.id===data.owner;
+ const cell=t=>{let c=row.insertCell();c.textContent=t;return c};
+ let name=cell(u.name||'未命名'),sub=document.createElement('small');sub.textContent=(u.handle?'@'+u.handle+' · ':'')+u.id;name.append(sub);
+ cell(date(u.first));cell(date(u.last));cell(me?'— / '+u.n:(u.day===data.day?u.used:0)+' / '+u.n);cell(me?'管理员':u.blocked?'已封禁':'正常').className=u.blocked?'danger':'ok';
+ const op=cell(me?'—':'');if(me)continue;
+ const b=document.createElement('button');b.textContent=u.blocked?'解封':'封禁';b.className=u.blocked?'ok':'danger';
+ b.onclick=async()=>{if(!confirm('确认'+b.textContent+' '+u.name+'（'+u.id+'）？'))return;b.disabled=true;
+ try{const r=await fetch('/block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
+ op.append(b)
+ }
+ if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=6;c.textContent='没有匹配的用户'}
+}
+async function load(){try{let r=await fetch('/users');if(!r.ok)throw Error();data=await r.json();populate();draw();$('msg').textContent='';$('foot').textContent='每 10 秒刷新 · 最近更新 '+new Date().toLocaleTimeString()+' · 封禁后停止回复并清除对话上下文'}catch{$('status').textContent='连接已断开';$('msg').textContent='请检查管理隧道连接'}}
+$('reload').onclick=load;$('q').oninput=draw;$('kind').onchange=draw;load();setInterval(load,10000)
+</script></html>
