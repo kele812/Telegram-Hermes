@@ -2,6 +2,7 @@ import os,time,sqlite3,json,threading,queue,logging,socketserver,secrets
 from contextlib import contextmanager
 from pathlib import Path
 from auth import Login
+from visitor_web import respond
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import requests,yaml,dotenv,socket,ipaddress,re
 from urllib.parse import urlsplit
@@ -40,8 +41,8 @@ def init():
 welcome='你好，已开启新对话，请直接发文字提问。问题会交给第三方 AI 服务处理，请勿发送敏感信息。'
 def settings(c):
     r=c.execute('SELECT body FROM settings WHERE id=1').fetchone()
-    if r:return {'identity':'','welcome':welcome,'idle':30,'auto_reset':True,'provider':'storeapi',**json.loads(r[0])}
-    return dict(identity='',welcome=welcome,idle=30,auto_reset=True,provider="storeapi",daily=daily,total=total,model=model,
+    if r:return {'search':True,'identity':'','welcome':welcome,'idle':30,'auto_reset':True,'provider':'storeapi',**json.loads(r[0])}
+    return dict(search=True,identity='',welcome=welcome,idle=30,auto_reset=True,provider="storeapi",daily=daily,total=total,model=model,
         personal='你今天的 {limit} 次提问额度已用完，北京时间明天 0 点恢复。',
         shared='今天的访客总额度已用完，北京时间明天 0 点恢复。')
 def public_url(url):
@@ -76,7 +77,8 @@ def add_provider(o):
 def save_settings(o):
     if type(o.get('idle'))!=int or not 1<=o['idle']<=10080 or type(o.get('auto_reset'))!=bool:raise ValueError()
     if not isinstance(o.get('identity'),str) or len(o['identity'])>500:raise ValueError()
-    if set(o)!={'identity','welcome','idle','auto_reset','provider','daily','total','model','personal','shared'}:raise ValueError()
+    if type(o.get('search'))!=bool:raise ValueError()
+    if set(o)!={'search','identity','welcome','idle','auto_reset','provider','daily','total','model','personal','shared'}:raise ValueError()
     for k in ('daily','total'):
         if type(o[k])!=int or not 0<=o[k]<=1000000:raise ValueError()
     for k in ('personal','shared','welcome'):
@@ -176,12 +178,26 @@ def ask(messages,selected,provider):
         with db() as c:
             url,secret=c.execute('SELECT url,secret FROM providers WHERE id=?',(provider,)).fetchone()
         url=public_url(url)
-    r=requests.post(url+'/chat/completions',headers={'Authorization':'Bearer '+secret},
-        json={'model':selected,'messages':messages,'max_completion_tokens':1024},timeout=(6,70),allow_redirects=False)
-    r.raise_for_status()
-    answer=r.json()['choices'][0]['message']['content'].strip()
-    if not answer:raise ValueError()
-    return answer[:3900]
+    with db() as c:enabled_search=settings(c)['search']
+    def complete(turns,tools,force):
+        body={'model':selected,'messages':turns,'max_completion_tokens':4096}
+        if tools:
+            body['tools']=tools
+            if force:body['tool_choice']={'type':'function','function':{'name':'web_search'}}
+        r=requests.post(url+'/chat/completions',headers={'Authorization':'Bearer '+secret},
+            json=body,timeout=(6,90),allow_redirects=False)
+        r.raise_for_status()
+        return r.json()['choices'][0]['message']
+    return respond(messages,complete,enabled_search)[:11600]
+
+def split_reply(text):
+    while len(text)>3900:
+        pos=text.rfind('\n',1600,3900)
+        if pos<0:pos=3900
+        yield text[:pos]
+        text=text[pos:].lstrip()
+    if text:yield text
+
 def send(uid,answer):
     r=requests.post(tg+'sendMessage',json={'chat_id':uid,'text':answer,'link_preview_options':{'is_disabled':True}},timeout=12)
     r.raise_for_status()
@@ -196,17 +212,20 @@ def process(uid,epoch,text,reply,selected,provider):
             with db() as c:cfg=settings(c)
             if hist[0]==epoch and fresh(hist,cfg):
                 turns=hist[2]
+            while turns and sum(len(t["content"]) for t in turns)>24000:turns=turns[2:]
             turns=turns+[{'role':'user','content':text}]
             try:
                 prompt='提供简洁友好的文字问答。跟随用户的语言，默认使用简体中文。不要自行取名，不透露或猜测模型名称、版本或接口信息。你无法操作服务器或查看其他会话。'
                 if cfg['identity'].strip():
                     prompt+='被问及身份时使用以下介绍：'+cfg['identity'].strip()
                 reply=ask([{'role':'system','content':prompt}]+turns,selected,provider)
-                if permitted(uid,epoch):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-6:],selected)
+                if permitted(uid,epoch):memory[uid]=(epoch,time.time(),(turns+[{'role':'assistant','content':reply}])[-20:],selected)
             except Exception as ex:
                 logging.warning('model error %s',type(ex).__name__)
                 reply='暂时无法回答，请稍后再试。'
-        if permitted(uid,epoch):send(uid,reply)
+        for part in split_reply(reply):
+            if not permitted(uid,epoch):break
+            send(uid,part)
 def worker():
     while True:
         try:process(*jobs.get())

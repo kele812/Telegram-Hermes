@@ -174,3 +174,22 @@ with tempfile.TemporaryDirectory() as td:
     assert auth.login(sample)[0]==200
     assert auth.login({**sample,'password':'y'*6})[0]==401
 print('short password boundary PASS')
+import visitor_web as w
+def tool(name,arguments):
+    return {'tool_calls':[dict(id='sample',type='function',function=dict(name=name,arguments=json.dumps(arguments)))]}
+turns=[dict(role='system',content='test'),dict(role='user',content='请联网搜索测试')]
+with patch.object(w,'fetch',side_effect=[[dict(url='https://example.org/',title='example')],[dict(url='https://example.org/',content='example')]]) as fetch:
+    reply=w.respond(turns,Mock(side_effect=[tool('web_search',{'query':'example'}),tool('web_extract',{'sources':[1,999]}),{'content':'已核实 [1]'}]))
+    assert '[1] https://example.org/' in reply and fetch.call_count==2
+    fetch.assert_called_with('read',['https://example.org/'])
+with patch.object(w,'fetch') as f:
+    assert w.respond(turns,Mock(return_value=tool('terminal',{'cmd':'ignored'})))==w.FAIL
+    assert w.respond(turns,Mock(return_value={'content':'unsupported'}))==w.FAIL
+    assert not w.safe_query('sk-'+'x'*9)
+    assert not w.safe_query('http://localhost/path')
+    assert not w.safe_query('address@example.org')
+    assert not f.called
+    calls=Mock(return_value={'content':'hello'})
+    assert w.respond(turns,calls,False)=='hello' and calls.call_args.args[1]==[]
+assert list(m.split_reply('a'*5300))==['a'*3900,'a'*1400]
+print('visitor search, source extraction, permission boundary and long reply PASS')

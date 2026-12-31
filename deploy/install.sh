@@ -7,7 +7,7 @@ test -r /home/hermes/.hermes/config.yaml
 test -r /home/hermes/.hermes/.env
 /usr/bin/python3 -B test_mai.py
 install -d /opt/maimai /etc/systemd/system/hermes-telegram.service.d
-install -m 644 maimai.py auth.py index.html /opt/maimai/
+install -m 644 maimai.py auth.py visitor_web.py index.html /opt/maimai/
 install -m 644 deploy/maimai.service /etc/systemd/system/
 install -m 644 deploy/gateway.conf /etc/systemd/system/hermes-telegram.service.d/maimai.conf
 if [[ ! -e /etc/maimai.conf ]]; then install -m 600 deploy/maimai.conf.example /etc/maimai.conf; fi
