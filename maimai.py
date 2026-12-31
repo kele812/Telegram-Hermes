@@ -28,6 +28,7 @@ def init():
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,handle TEXT,first INTEGER,last INTEGER,n INTEGER DEFAULT 0,blocked INTEGER DEFAULT 0,epoch INTEGER DEFAULT 0,day INTEGER DEFAULT 0,used INTEGER DEFAULT 0);
         CREATE INDEX IF NOT EXISTS by_day ON people(day);
+        CREATE TABLE IF NOT EXISTS overrides(uid INTEGER PRIMARY KEY, day INTEGER NOT NULL, cap INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS usage_days(day INTEGER PRIMARY KEY, questions INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS providers(id TEXT PRIMARY KEY,name TEXT UNIQUE,url TEXT,secret TEXT,models TEXT);
         CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
@@ -92,6 +93,26 @@ def save_settings(o):
             memory.clear()
         c.execute('INSERT OR REPLACE INTO settings VALUES(1,?)',(json.dumps(o,ensure_ascii=False),))
     return changed
+def change_quota(o):
+    uid,action,amount=o['id'],o['action'],o.get('amount',0)
+    day=(int(time.time())+28800)//86400
+    if type(uid)!=int or uid==owner or o['day']!=day or action not in ('add','set','reset'):raise ValueError()
+    if type(amount)!=int or not 0<=amount<=1000000 or (action=='add' and not amount):raise ValueError()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute('SELECT used,day FROM people WHERE id=?',(uid,)).fetchone()
+        if not row:raise ValueError()
+        used=row['used'] if row['day']==day else 0
+        c.execute('DELETE FROM overrides WHERE day<>?',(day,))
+        if action=='reset':
+            c.execute('DELETE FROM overrides WHERE uid=?',(uid,))
+            return
+        current=c.execute('SELECT cap FROM overrides WHERE uid=?',(uid,)).fetchone()
+        cap=current[0] if current else settings(c)['daily']
+        remaining=amount if action=='set' else max(0,cap-used)+amount
+        if remaining>1000000:raise ValueError()
+        c.execute('INSERT OR REPLACE INTO overrides VALUES(?,?,?)',(uid,day,used+remaining))
+
 def block(uid,value):
     if uid==owner:return False
     with db() as c:
@@ -127,6 +148,8 @@ def route(update):
         if row['blocked'] or not enabled:return False
         epoch=row['epoch']
         cfg=settings(c)
+        override=c.execute('SELECT cap FROM overrides WHERE uid=? AND day=?',(uid,day)).fetchone()
+        personal=override[0] if override and cfg['daily'] else cfg['daily']
         reply=None
         if reset:
             c.execute('UPDATE people SET epoch=epoch+1 WHERE id=?',(uid,))
@@ -135,8 +158,8 @@ def route(update):
             reply=cfg['welcome']
         elif not text or text.startswith('/'):reply='本机器人仅提供文字问答，请直接发问题。'
         elif len(text)>2000:reply='请把问题缩短到 2000 字以内。'
-        elif (row['used'] if row['day']==day else 0)>=cfg['daily']:
-            reply=cfg['personal'].replace('{limit}',str(cfg['daily']))
+        elif (row['used'] if row['day']==day else 0)>=personal:
+            reply=cfg['personal'].replace('{limit}',str(personal))
         elif c.execute('SELECT coalesce(sum(used),0) FROM people WHERE day=?',(day,)).fetchone()[0]>=cfg['total']:
             reply=cfg['shared'].replace('{limit}',str(cfg['total']))
         elif not jobs.full():
@@ -240,7 +263,7 @@ class Admin(Base):
             providers=catalog(c)
             trend=dict(c.execute('SELECT day,questions FROM usage_days WHERE day>=?',(today-29,)))
             since=c.execute('SELECT min(day) FROM usage_days').fetchone()[0]
-            users=[dict(r) for r in c.execute('SELECT * FROM people ORDER BY last DESC')]
+            users=[dict(r) for r in c.execute('SELECT p.*,q.cap FROM people p LEFT JOIN overrides q ON q.uid=p.id AND q.day=? ORDER BY p.last DESC',(today,))]
         for u in users:
             session=memory.get(u['id'])
             if session and session[0]==u['epoch'] and fresh(session,cfg):
@@ -266,7 +289,10 @@ class Admin(Base):
                     if self.path=='/setup':bootstrap.unlink(missing_ok=True)
                 self.session_cookie='mai_session='+sid+'; HttpOnly; Path='+self.prefix+'; SameSite=Strict; Max-Age='+('28800' if sid else '0')+('' if self.server.private else '; Secure')
                 return self.response({'ok':True})
-            if self.path not in ('/block','/settings','/provider','/path') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path not in ('/block','/settings','/provider','/path','/quota') or not login.authorized(self.cookie()) or self.headers.get('X-Mai')!=nonce:return self.response({},403)
+            if self.path=='/quota':
+                change_quota(o)
+                return self.response({'ok':True})
             if self.path=='/path':
                 new=o['path'].strip().strip('/')
                 if len(new)>96 or not re.fullmatch(r'[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*',new):

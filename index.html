@@ -12,7 +12,13 @@ main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-b
 #gate{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 0,#dfe9ff,transparent 60%),radial-gradient(ellipse at 100% 90%,#dfe0ff,transparent 60%),#f5f7ff;padding:20px}
 #gate form{width:min(440px,100%);padding:36px;box-shadow:0 16px 80px #293a8020}#gate .brand{margin-bottom:32px}#gate button{width:100%;margin-top:18px}#gate input{padding:12px}footer{font-size:12px;padding-bottom:20px}#msg:empty{display:none}
 @media(max-width:1100px){.stats{grid-template-columns:1fr 1fr;row-gap:0}.duo{grid-template-columns:1fr}.grid{gap:10px}.metric{margin-bottom:12px}}
-@media(max-width:760px){aside{position:static;width:100%;padding:14px 3% 8px}aside .brand{margin:0 8px 10px}nav{display:flex;gap:4px;overflow:auto}nav small,.profile,nav svg,#crumb{display:none}nav button{font-size:12px;white-space:nowrap;padding:9px 3px;justify-content:center}main{margin:0}header{height:54px}.grid{grid-template-columns:1fr}.card,.metric{padding:15px}.stats{column-gap:10px}.metric b{font-size:25px}.metric .bar{font-size:13px}.metric i{width:24px;height:24px}.metric svg{width:16px}.wrap{margin:18px auto}h1{font-size:22px}#gate form{padding:24px}#rows td:nth-child(2),#rows td:nth-child(3),#people th:nth-child(2),#people th:nth-child(3){display:none}td:first-child{max-width:160px}.col small{font-size:10px}}
+@media(max-width:760px){aside{position:static;width:100%;padding:14px 3% 8px}aside .brand{margin:0 8px 10px}nav{display:flex;gap:4px;overflow:auto}nav small,.profile,nav svg,#crumb{display:none}nav button{font-size:12px;white-space:nowrap;padding:9px 3px;justify-content:center}main{margin:0}header{height:54px}.grid{grid-template-columns:1fr}.card,.metric{padding:15px}.stats{column-gap:10px}.metric b{font-size:25px}.metric .bar{font-size:13px}.metric i{width:24px;height:24px}.metric svg{width:16px}.wrap{margin:18px auto}h1{font-size:22px}#gate form{padding:24px}#rows td:nth-child(4),#rows td:nth-child(5),#people th:nth-child(4),#people th:nth-child(5){display:none}td:first-child{max-width:160px}.col small{font-size:10px}}
+
+#people th:last-child,#rows td:last-child{position:sticky;right:0;background:white;box-shadow:-2px 0 6px #25365c09;text-align:right}
+.more{margin-left:7px;font-size:18px;line-height:22px;padding:3px 9px}
+dialog{border:1px solid var(--line);border-radius:18px;padding:24px;width:min(430px,94%);color:inherit;box-shadow:0 22px 75px #06114526}
+dialog::backdrop{background:#101c3b66}
+#who{overflow-wrap:anywhere}#quotaHint{margin-top:10px}
 </style>
 <body>
 <div id="gate"><form id="account" class="card">
@@ -74,10 +80,18 @@ main{margin-left:218px}header{height:68px;padding:0 4%;background:white;border-b
 <div class="grid"><div><label>个人额度用完时的回复<textarea id="personal" required maxlength="300" rows="2"></textarea></label><small id="personalPreview"></small></div>
 <div><label>总额度用完时的回复<textarea id="shared" required maxlength="300" rows="2"></textarea></label><small id="sharedPreview"></small></div></div>
 <div class="bar"><span id="result" role="status"></span><div><button type="button" id="cancel">撤销修改</button> <button id="save" disabled>保存设置</button></div></div>
-</form></section><section id="people" class="card" hidden><p>机器人所有者可在 Telegram 使用 Hermes。其他账号为问答访客。列表中的身份不授予网站登录权限。</p>
+</form></section><section id="people" class="card" hidden><p>机器人所有者可在 Telegram 使用 Hermes。其他账号为问答访客。今日可用消息数取个人和全站剩余额度的较小值，北京时间零点重置。</p>
 <div class="row"><input type="search"  id="q" placeholder="搜索昵称、用户名或 Telegram ID"><select id="kind"><option value="">全部状态</option><option value="0">正常</option><option value="1">已封禁</option></select></div>
-<section class="scroll"><table><thead><tr><th>Telegram 用户</th><th>首次登记</th><th>最近消息</th><th>今日提问 / 消息总数</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
+<section class="scroll"><table><thead><tr><th>Telegram 用户</th><th>今日可用消息数</th><th>今日提问 / 消息总数</th><th>首次登记</th><th>最近消息</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></section>
  </section><footer id="foot"></footer></div></main></div>
+<dialog id="quotaDialog" aria-labelledby="quotaTitle"><form id="quotaForm">
+<h2 id="quotaTitle">调整今日消息数</h2><p id="who"></p>
+<label>调整方式<select id="quotaMode"><option value="add">追加次数</option><option value="set">指定剩余次数</option><option value="reset">恢复默认额度</option></select></label>
+<label id="amountBox"><span id="amountTitle">追加次数</span><input type="number" id="amount" required min="1" max="1000000" step="1"></label>
+<small id="quotaHint"></small><p>仅对该访客今天有效，北京时间零点恢复默认。不会更改已用次数或全站上限。</p>
+<div class="danger" role="alert" id="quotaError"></div>
+<div class="bar actions"><button type="button" id="dismiss">取消</button><button id="applyQuota" class="primary">保存调整</button></div>
+</form></dialog>
 <script>
 const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'—';
 const icons={site:'M3 4h18v14H3zM3 8h18M8 21h8M12 18v3',plane:'M2 10 22 2 15 22 10 14 2 10 M10 14 22 2',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',people:'M3 21v-2a6 6 0 0 1 12 0v2 M9 3a4 4 0 1 0 .01 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',api:'M8 3 4 7l4 4 M16 13l4 4-4 4 M4 7h12q4 0 4 4 M20 17H8q-4 0-4-4',tune:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 0M15 16a2 2 0 1 0 .01 0',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',pulse:'M2 12h5l3-8 4 16 3-8h5',ban:'M12 3a9 9 0 1 0 .01 0M6 6l12 12',refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6'};
@@ -177,7 +191,40 @@ function chart(){
  col.append(bar);if(n===7||i%7===0)col.append(el('small',date));$('chart').append(col)
  })
 }
+function available(u,d,totalUsed){
+ if(u.id===d.owner)return '不限';
+ if(!d.enabled||u.blocked||!d.daily)return '0';
+ return String(Math.max(0,Math.min((u.cap??d.daily)-(u.day===d.day?u.used:0),d.total-totalUsed)));
+}
+let editing=null;
+function openQuota(u){
+ editing={id:u.id,day:data.day};$('applyQuota').disabled=false;
+ $('quotaMode').value='add';$('amount').value='';$('quotaError').textContent='';
+ updateQuota();$('quotaDialog').showModal();$('amount').focus()
+}
+function updateQuota(){
+ const u=data.users.find(x=>x.id===editing.id),mode=$('quotaMode').value;
+ if(!u||data.day!==editing.day){$('quotaError').textContent='数据已变化，请关闭后重试';$('applyQuota').disabled=true;return}
+ const used=u.day===data.day?u.used:0,base=Math.max(0,(u.cap??data.daily)-used);
+ const rest=Math.max(0,data.total-data.users.reduce((n,x)=>n+(x.day===data.day?x.used:0),0));
+ $('who').textContent=(u.name||'访客')+' · '+u.id+'　今日已用 '+used+' 次，个人剩余 '+base+' 次';
+ $('amountBox').hidden=mode==='reset';$('amount').disabled=mode==='reset';$('amount').min=mode==='add'?1:0;
+ $('amountTitle').textContent=mode==='add'?'追加次数':'个人剩余次数';
+ const amount=Number($('amount').value)||0;
+ const after=mode==='reset'?Math.max(0,data.daily-used):mode==='add'?base+amount:amount;
+ const actual=(!data.enabled||u.blocked||!data.daily)?0:Math.max(0,Math.min(rest,after));
+ $('quotaHint').textContent='全站剩余 '+rest+' 次 · 调整后实际可用 '+actual+' 次'+(u.blocked?'（已封禁）':'')
+}
+$('quotaMode').onchange=()=>{$('amount').value='';updateQuota()};$('amount').oninput=updateQuota;
+$('dismiss').onclick=()=>$('quotaDialog').close();
+$('quotaForm').onsubmit=async e=>{
+ e.preventDefault();$('applyQuota').disabled=true;
+ try{await post('quota',{...editing,action:$('quotaMode').value,amount:Number($('amount').value)});$('quotaDialog').close();await load()}
+ catch{$('quotaError').textContent='调整失败，请核对额度或刷新页面。'}
+ finally{$('applyQuota').disabled=false}
+};
 function draw(){
+ if($('quotaDialog').open)updateQuota();
  const a=data.users,vis=a.filter(u=>u.id!==data.owner),used=vis.reduce((n,u)=>n+(u.day===data.day?u.used:0),0),today=t=>Math.floor((t+28800)/86400)===data.day;
  $('count').textContent=vis.length;$('newCount').textContent='今日新增 '+vis.filter(u=>today(u.first)).length+' 人';
  $('active').textContent=vis.filter(u=>today(u.last)).length;
@@ -206,14 +253,18 @@ function draw(){
  const row=$('rows').insertRow(),me=u.id===data.owner;
  const cell=t=>{let c=row.insertCell();c.textContent=t;return c};
  let name=cell(u.name||'未命名'),sub=document.createElement('small');sub.textContent=(u.handle?'@'+u.handle+' · ':'')+u.id;name.append(sub);
- cell(date(u.first));cell(date(u.last));cell(me?'— / '+u.n:(u.day===data.day?u.used:0)+' / '+u.n);cell(me?'机器人所有者':u.blocked?'已封禁':'正常').className=u.blocked?'danger':'ok';
+ const remaining=available(u,data,used);
+ const quota=cell(remaining);quota.style.fontWeight='650';quota.className=remaining==='0'?'danger':'ok';
+ cell(me?'— / '+u.n:(u.day===data.day?u.used:0)+' / '+u.n);cell(date(u.first));cell(date(u.last));cell(me?'机器人所有者':u.blocked?'已封禁':'正常').className=u.blocked?'danger':'ok';
  const op=cell(me?'—':'');if(me)continue;
  const b=document.createElement('button');b.textContent=u.blocked?'解封':'封禁';b.className=u.blocked?'ok':'danger';
  b.onclick=async()=>{if(!confirm('确认'+b.textContent+' '+u.name+'（'+u.id+'）？'))return;b.disabled=true;
  try{const r=await fetch('block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
- op.append(b)
+ if(u.cap!=null&&!me)quota.append(el('small','已单独调整'));
+ const more=el('button','⋯','more');more.title='调整今日消息数';more.setAttribute('aria-label','调整今日消息数 '+u.id);
+ more.onclick=()=>openQuota(u);op.append(b,more)
  }
- if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=6;c.textContent='没有匹配的用户'}
+ if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=7;c.textContent='没有匹配的用户'}
 }
 $('address').value=location.origin+location.pathname;
 $('path').value=location.pathname;

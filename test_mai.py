@@ -144,6 +144,20 @@ with patch.object(m,'public_url',side_effect=lambda u:u),patch.object(m.requests
 assert req('logout',{})[0]==200 and req('users')[0]==401
 assert req('login',cred)[0]==200
 cookie=req('login',cred)[1].split(';')[0]
+visit(55,99,'hello');run()
+quota=dict(id=99,day=d['day'],action='set',amount=0)
+assert req('quota',quota,'bad')[0]==403
+assert req('quota',{**quota,'id':42},m.nonce)[0]==400
+assert req('quota',quota,m.nonce)[0]==200
+visit(56,99,'zero');run();assert '额度' in out[-1][1]
+assert req('quota',{**quota,'action':'add','amount':2},m.nonce)[0]==200
+visit(57,99,'one');run();assert out[-1][1].startswith('mock')
+def visitor():return next(u for u in req('users')[2]['users'] if u['id']==99)
+assert visitor()['cap']==3 and visitor()['used']==2
+assert req('quota',{**quota,'day':d['day']-1},m.nonce)[0]==400
+assert req('quota',{**quota,'action':'reset'},m.nonce)[0]==200
+assert visitor()['cap'] is None and visitor()['used']==2
+print('individual quota adjustment PASS')
 assert req('path',dict(path='../bad'),m.nonce)[0]==400
 assert req('path',dict(path='site/test'),m.nonce)[0]==200
 assert req('session')[0]==404
