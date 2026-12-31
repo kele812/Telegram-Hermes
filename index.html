@@ -52,7 +52,7 @@ dialog::backdrop{background:#101c3b66}
 <h2>后台访问地址</h2><p>域名和端口由浏览器当前访问地址决定，反代请在宝塔设置。</p>
 <form id="pathForm">
 <label for="address">当前后台地址</label><div class="row"><input style="flex:1" id="address" readonly><button id="copy" type="button">复制地址</button></div>
-<label>后台路径<input id="path" required maxlength="98" placeholder="/admin/your-path/"></label>
+<label>后台路径<input id="path" required maxlength="98" placeholder="/admin/your-path"></label>
 <small>可用英文字母、数字、下划线和短横线，用 / 分隔。请保存新地址，修改后需要重新登录。</small>
 <p id="newAddress"></p>
 <div class="bar actions"><span id="pathMsg" role="status"></span><button class="primary">保存路径并重新登录</button></div>
@@ -102,8 +102,10 @@ const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleStrin
 const icons={site:'M3 4h18v14H3zM3 8h18M8 21h8M12 18v3',plane:'M2 10 22 2 15 22 10 14 2 10 M10 14 22 2',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',people:'M3 21v-2a6 6 0 0 1 12 0v2 M9 3a4 4 0 1 0 .01 0 M16 4a4 4 0 0 1 0 7 M17 14q5 1 4 7',api:'M8 3 4 7l4 4 M16 13l4 4-4 4 M4 7h12q4 0 4 4 M20 17H8q-4 0-4-4',tune:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 0 .01 0M15 16a2 2 0 1 0 .01 0',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',pulse:'M2 12h5l3-8 4 16 3-8h5',ban:'M12 3a9 9 0 1 0 .01 0M6 6l12 12',refresh:'M20 10a8 8 0 1 0-1 7 M20 4v6h-6'};
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[el.dataset.icon]+'"/></svg>');
 let data,dirty=false,mode,timer;
+const adminPath=location.pathname.replace(/\/$/,'');
+const adminFetch=(endpoint,options)=>fetch(adminPath+'/'+endpoint,options);
 let code=location.hash.slice(1);
-if(code)history.replaceState(null,'',location.pathname);
+if(code||location.pathname!==adminPath)history.replaceState(null,'',adminPath);
 function show(id){
  document.querySelectorAll('[data-page]').forEach(b=>{
  const current=b.dataset.page===id;$(b.dataset.page).hidden=!current;b.classList.toggle('active',current);
@@ -112,13 +114,13 @@ function show(id){
 }
 document.querySelectorAll('[data-page],[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.page||b.dataset.go));
 async function post(path,body){
- const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data?.nonce||''},body:JSON.stringify(body)});
+ const r=await adminFetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data?.nonce||''},body:JSON.stringify(body)});
  if(!r.ok)throw Error(r.status);
  return r.json()
 }
 async function boot(){
  try{
- const s=await (await fetch('session')).json();
+ const s=await (await adminFetch('session')).json();
  if(s.auth){
  $('gate').hidden=true;$('app').hidden=false;show('dash');await load();timer=setInterval(load,10000);return
  }
@@ -273,30 +275,30 @@ function draw(){
  const op=cell(me?'—':'');if(me)continue;
  const b=document.createElement('button');b.textContent=u.blocked?'解封':'封禁';b.className=u.blocked?'ok':'danger';
  b.onclick=async()=>{if(!confirm('确认'+b.textContent+' '+u.name+'（'+u.id+'）？'))return;b.disabled=true;
- try{const r=await fetch('block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
+ try{const r=await adminFetch('block',{method:'POST',headers:{'Content-Type':'application/json','X-Mai':data.nonce},body:JSON.stringify({id:u.id,blocked:!u.blocked})});if(!r.ok)throw Error();await load()}catch{$('msg').textContent='操作失败，请刷新后重试';b.disabled=false}};
  if(u.cap!=null&&!me)quota.append(el('small','已单独调整'));
  const more=el('button','⋯','more');more.title='调整今日消息数';more.setAttribute('aria-label','调整今日消息数 '+u.id);
  more.onclick=()=>openQuota(u);op.append(b,more)
  }
  if(!$('rows').children.length){let c=$('rows').insertRow().insertCell();c.colSpan=7;c.textContent='没有匹配的用户'}
 }
-$('address').value=location.origin+location.pathname;
-$('path').value=location.pathname;
-function newPath(){return '/'+$('path').value.trim().replace(/^\/+|\/+$/g,'')+'/'}
+$('address').value=location.origin+adminPath;
+$('path').value=adminPath;
+function newPath(){return '/'+$('path').value.trim().replace(/^\/+|\/+$/g,'')}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('address').value);$('pathMsg').textContent='地址已复制'}catch{$('address').select();$('pathMsg').textContent='已选中，请手动复制'}};
 $('path').oninput=()=>{$('newAddress').textContent='新地址　'+location.origin+newPath()};
 $('pathForm').onsubmit=async e=>{
  e.preventDefault();
  const path=newPath();
- if(!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/$/.test(path)||path.length>98){$('pathMsg').textContent='请输入合法路径';return}
- if(path===location.pathname){$('pathMsg').textContent='地址未变化';return}
+ if(!/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(path)||path.length>97){$('pathMsg').textContent='请输入合法路径';return}
+ if(path===adminPath){$('pathMsg').textContent='地址未变化';return}
  if(!confirm('修改后旧路径将失效，所有管理员会话将退出。确认使用 '+location.origin+path+' ？'))return;
- try{let r=await post('path',{path});if(r.path!==path)throw Error();location.replace(location.origin+path)}
+ try{let r=await post('path',{path});if(r.path!==path+'/')throw Error();location.replace(location.origin+path)}
  catch{$('pathMsg').textContent='修改失败，请检查路径或重新登录'}
 };
 async function load(){
  try{
- let r=await fetch('users');if(r.status===401){clearInterval(timer);location.reload();return}
+ let r=await adminFetch('users');if(r.status===401){clearInterval(timer);location.reload();return}
  if(!r.ok)throw Error();data=await r.json();populate();draw();$('msg').textContent='';$('foot').textContent='每 10 秒刷新 · 最近更新 '+new Date().toLocaleTimeString()
  }catch{$('status').textContent='连接已断开';$('msg').textContent='请检查管理服务和网络连接'}
 }

@@ -128,6 +128,16 @@ def req(path,body=None,csrf='',host='example.invalid'):
     r=conn.getresponse()
     result=r.read()
     return r.status,r.getheader('Set-Cookie',''),json.loads(result)
+def check_entry(prefix,status):
+    for url in (prefix.rstrip('/'),prefix):
+        conn=http.client.HTTPConnection(*web.server_address)
+        conn.request('GET',url)
+        response=conn.getresponse()
+        assert response.status==status
+        if status==200:assert b'adminFetch' in response.read()
+        conn.close()
+check_entry(web.prefix,200)
+check_entry('/admin/demox/',404)
 assert req('users')[0]==401
 assert req('setup',cred)[0]==403
 status,cookie_header,_=req('setup',{**cred,'code':'test-one-use'})
@@ -193,7 +203,9 @@ print('individual reset, total and history PASS')
 assert req('path',dict(path='../bad'),m.nonce)[0]==400
 assert req('path',dict(path='site/test'),m.nonce)[0]==200
 assert req('session')[0]==404
+check_entry(web.prefix,404)
 web.prefix='/site/test/'
+check_entry(web.prefix,200)
 assert req('users')[0]==401
 assert req('login',cred)[0]==200
 web.shutdown()

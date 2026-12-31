@@ -267,6 +267,9 @@ class Admin(Base):
             self.send_header('Location',self.prefix)
             self.end_headers()
             return False
+        if self.command=='GET' and self.path==self.prefix.rstrip('/'):
+            self.path='/'
+            return True
         if not self.path.startswith(self.prefix):
             self.response({},404)
             return False
