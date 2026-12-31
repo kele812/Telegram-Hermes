@@ -172,7 +172,24 @@ assert visitor()['cap']==3 and visitor()['used']==2
 assert req('quota',{**quota,'day':d['day']-1},m.nonce)[0]==400
 assert req('quota',{**quota,'action':'reset'},m.nonce)[0]==200
 assert visitor()['cap'] is None and visitor()['used']==2
-print('individual quota adjustment PASS')
+assert req('quota',{**quota,'action':'add','amount':10},m.nonce)[0]==200
+before=visitor()
+today=str(d['day'])
+used=req('users')[2]['trend'][today]
+clear={**quota,'action':'clear_today'}
+assert req('quota',{**clear,'id':42},m.nonce)[0]==400
+assert req('quota',clear,m.nonce)[0]==200
+after=visitor()
+assert after['used']==0 and after['cap'] is None and after['n']==before['n']
+assert req('users')[2]['trend'][today]==used
+with m.db() as c:limits=m.settings(c)
+m.save_settings({**limits,'total':used})
+visit(58,99,'global limit');run()
+assert '总额度' in out[-1][1] and visitor()['used']==0
+m.save_settings(limits)
+visit(59,99,'allowed again');run()
+assert visitor()['used']==1 and req('users')[2]['trend'][today]==used+1
+print('individual reset, total and history PASS')
 assert req('path',dict(path='../bad'),m.nonce)[0]==400
 assert req('path',dict(path='site/test'),m.nonce)[0]==200
 assert req('session')[0]==404

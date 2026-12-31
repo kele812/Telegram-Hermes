@@ -93,9 +93,9 @@ dialog::backdrop{background:#101c3b66}
 <h2 id="quotaTitle">调整今日消息数</h2><p id="who"></p>
 <label>调整方式<select id="quotaMode"><option value="add">追加次数</option><option value="set">指定剩余次数</option><option value="reset">恢复默认额度</option></select></label>
 <label id="amountBox"><span id="amountTitle">追加次数</span><input type="number" id="amount" required min="1" max="1000000" step="1"></label>
-<small id="quotaHint"></small><p>仅对该访客今天有效，北京时间零点恢复默认。不会更改已用次数或全站上限。</p>
+<small id="quotaHint"></small><p>仅对该访客今天有效，北京时间零点恢复默认。追加或恢复额度不改变已用次数。</p>
 <div class="danger" role="alert" id="quotaError"></div>
-<div class="bar actions"><button type="button" id="dismiss">取消</button><button id="applyQuota" class="primary">保存调整</button></div>
+<div class="bar actions"><button type="button" class="danger" id="clearToday">重置次数</button><div class="flex"><button type="button" id="dismiss">取消</button><button id="applyQuota" class="primary">保存调整</button></div></div>
 </form></dialog>
 <script>
 const $=id=>document.getElementById(id),date=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'—';
@@ -211,7 +211,7 @@ function updateQuota(){
  const u=data.users.find(x=>x.id===editing.id),mode=$('quotaMode').value;
  if(!u||data.day!==editing.day){$('quotaError').textContent='数据已变化，请关闭后重试';$('applyQuota').disabled=true;return}
  const used=u.day===data.day?u.used:0,base=Math.max(0,(u.cap??data.daily)-used);
- const rest=Math.max(0,data.total-data.users.reduce((n,x)=>n+(x.day===data.day?x.used:0),0));
+ const rest=Math.max(0,data.total-(data.trend[data.day]||0));
  $('who').textContent=(u.name||'访客')+' · '+u.id+'　今日已用 '+used+' 次，个人剩余 '+base+' 次';
  $('amountBox').hidden=mode==='reset';$('amount').disabled=mode==='reset';$('amount').min=mode==='add'?1:0;
  $('amountTitle').textContent=mode==='add'?'追加次数':'个人剩余次数';
@@ -222,6 +222,15 @@ function updateQuota(){
 }
 $('quotaMode').onchange=()=>{$('amount').value='';updateQuota()};$('amount').oninput=updateQuota;
 $('dismiss').onclick=()=>$('quotaDialog').close();
+$('clearToday').onclick=async()=>{
+ const u=data.users.find(x=>x.id===editing.id);
+ if(!u||editing.day!==data.day){$('quotaError').textContent='日期或用户已变化，请重新打开。';return}
+ if(!confirm('确认重置 '+u.name+'（'+u.id+'）的今日提问次数？个人已用次数将清零，单独调整的额度恢复为每天 '+data.daily+' 次。历史消息、封禁状态和全站用量保持不变。'))return;
+ $('clearToday').disabled=true;$('applyQuota').disabled=true;
+ try{await post('quota',{...editing,action:'clear_today'});$('quotaDialog').close();await load()}
+ catch{$('quotaError').textContent='重置失败，请刷新后重试。'}
+ finally{$('clearToday').disabled=false;$('applyQuota').disabled=false}
+};
 $('quotaForm').onsubmit=async e=>{
  e.preventDefault();$('applyQuota').disabled=true;
  try{await post('quota',{...editing,action:$('quotaMode').value,amount:Number($('amount').value)});$('quotaDialog').close();await load()}
@@ -230,7 +239,7 @@ $('quotaForm').onsubmit=async e=>{
 };
 function draw(){
  if($('quotaDialog').open)updateQuota();
- const a=data.users,vis=a.filter(u=>u.id!==data.owner),used=vis.reduce((n,u)=>n+(u.day===data.day?u.used:0),0),today=t=>Math.floor((t+28800)/86400)===data.day;
+ const a=data.users,vis=a.filter(u=>u.id!==data.owner),used=(data.trend[data.day]||0),today=t=>Math.floor((t+28800)/86400)===data.day;
  $('count').textContent=vis.length;$('newCount').textContent='今日新增 '+vis.filter(u=>today(u.first)).length+' 人';
  $('active').textContent=vis.filter(u=>today(u.last)).length;
  $('usage').textContent=used;$('remain').textContent='今日剩余 '+Math.max(0,data.total-used)+' 次';

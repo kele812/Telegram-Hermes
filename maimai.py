@@ -104,7 +104,7 @@ def save_settings(o):
 def change_quota(o):
     uid,action,amount=o['id'],o['action'],o.get('amount',0)
     day=(int(time.time())+28800)//86400
-    if type(uid)!=int or uid==owner or o['day']!=day or action not in ('add','set','reset'):raise ValueError()
+    if type(uid)!=int or uid==owner or o['day']!=day or action not in ('add','set','reset','clear_today'):raise ValueError()
     if type(amount)!=int or not 0<=amount<=1000000 or (action=='add' and not amount):raise ValueError()
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -112,7 +112,9 @@ def change_quota(o):
         if not row:raise ValueError()
         used=row['used'] if row['day']==day else 0
         c.execute('DELETE FROM overrides WHERE day<>?',(day,))
-        if action=='reset':
+        if action in ('reset','clear_today'):
+            if action=='clear_today':
+                c.execute('UPDATE people SET used=0,day=? WHERE id=?',(day,uid))
             c.execute('DELETE FROM overrides WHERE uid=?',(uid,))
             return
         current=c.execute('SELECT cap FROM overrides WHERE uid=?',(uid,)).fetchone()
@@ -168,7 +170,7 @@ def route(update):
         elif len(text)>2000:reply='请把问题缩短到 2000 字以内。'
         elif (row['used'] if row['day']==day else 0)>=personal:
             reply=cfg['personal'].replace('{limit}',str(personal))
-        elif c.execute('SELECT coalesce(sum(used),0) FROM people WHERE day=?',(day,)).fetchone()[0]>=cfg['total']:
+        elif c.execute('SELECT coalesce((SELECT questions FROM usage_days WHERE day=?),0)',(day,)).fetchone()[0]>=cfg['total']:
             reply=cfg['shared'].replace('{limit}',str(cfg['total']))
         elif not jobs.full():
             c.execute("INSERT INTO usage_days VALUES(?,1) ON CONFLICT(day) DO UPDATE SET questions=questions+1",(day,))
